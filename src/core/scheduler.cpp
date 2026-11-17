@@ -10,7 +10,9 @@ void Scheduler::run()
     if (!timekeeper.minuteTick())
         return;
 
-    DateTime time = timekeeper.time();
+    DateTime time;
+    if (!timekeeper.time(time))
+        return; // Wait until timekeeper hopefully initializes
 
     for (auto &item : schedule_)
     {

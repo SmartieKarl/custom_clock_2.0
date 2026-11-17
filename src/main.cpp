@@ -62,23 +62,19 @@ void my_disp_flush(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *c
 /*Read the touchpad*/
 void my_touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data)
 {
-    // TOUCH_IRQ pulls low when touch is registered
-    bool touched = digitalRead(Pins::TOUCH_IRQ) == LOW;
+    uint16_t touchX, touchY;
 
-    if (!touched)
+    if (tft.getTouch(&touchX, &touchY))
     {
-        data->state = LV_INDEV_STATE_REL;
-    }
-    else
-    {
-        uint16_t touchX, touchY;
-        tft.getTouch(&touchX, &touchY, 600);
-
         data->state = LV_INDEV_STATE_PR;
 
         /*Set the coordinates*/
         data->point.x = touchX;
         data->point.y = (SCREEN_HEIGHT - 1) - touchY;
+    }
+    else
+    {
+        data->state = LV_INDEV_STATE_REL;
     }
 }
 //========================================
@@ -142,10 +138,12 @@ void logResetReason()
 
 void printTerminalMessage(const char *message, uint16_t color = TFT_WHITE)
 {
+    Serial.println(message);
     tft.setTextColor(color);
     tft.println(message);
 }
 
+BoardStatus boardStatus;
 /*============================================================
                             SETUP
 ============================================================*/
@@ -160,10 +158,8 @@ void setup()
     pinMode(Pins::AMP_SD, OUTPUT);
     digitalWrite(Pins::AMP_SD, LOW); // Mute amplifier
 
-    pinMode(TFT_BL, OUTPUT);
-    digitalWrite(TFT_BL, HIGH);
-
-    pinMode(Pins::TOUCH_IRQ, INPUT_PULLUP);
+    pinMode(Pins::TFT_BACKLIGHT, OUTPUT);
+    digitalWrite(Pins::TFT_BACKLIGHT, HIGH);
 
     // Set CS's to known state
     pinMode(TFT_CS, OUTPUT);
@@ -198,6 +194,7 @@ void setup()
     {
         printTerminalMessage("RFID module failed to respond.", TFT_RED);
         fail = true;
+        boardStatus.rfidOK = false;
     }
 
     // MicroSD
@@ -205,6 +202,7 @@ void setup()
     {
         printTerminalMessage("MicroSD Card module failed to respond.", TFT_RED);
         fail = true;
+        boardStatus.sdOK = false;
     }
 
     // I2C
@@ -219,6 +217,7 @@ void setup()
     {
         printTerminalMessage("RTC module failed to respond.", TFT_RED);
         fail = true;
+        boardStatus.rtcOK = false;
     }
     else
     {
@@ -241,6 +240,7 @@ void setup()
 
     // ===== Services Init =====
     audioControl.begin(0, 3); // Core 0 and highest priority to avoid streaming lag.
+    digitalWrite(Pins::AMP_SD, HIGH); // Unmute the amplifier
     timekeeper.begin(rtc);
 
     LOG.begin();
@@ -254,23 +254,8 @@ void setup()
     rfidControl.begin(rfid);
     brightnessControl.begin();
 
-    // Network stuff
     networkManager.begin();
-
-    if (!timeSync.begin(rtc))
-    {
-        printTerminalMessage("timeSync failed to start.", TFT_RED);
-        fail = true;
-    }
-    else
-        timeSync.syncViaTaskRunner();
-    if (!weatherSync.begin())
-    {
-        printTerminalMessage("weatherSync failed to start.", TFT_RED);
-        fail = true;
-    }
-    else
-        weatherSync.syncViaTaskRunner();
+    // Initialize blynk client early in case of bootlogging
     if (!blynkClient.begin())
     {
         printTerminalMessage("blynkClient failed to start.", TFT_RED);
@@ -288,9 +273,26 @@ void setup()
     if (wait)
     {
         printTerminalMessage("\nTap anywhere to continue...");
-        while (digitalRead(Pins::TOUCH_IRQ) == HIGH)
-            ; // Wait until t_irq pulls low
+        uint16_t touchX, touchY;
+        while (!tft.getTouch(&touchX, &touchY))
+            ; // Wait until touch detected
     }
+
+    // Begin network sync tasks
+    if (!timeSync.begin(rtc))
+    {
+        printTerminalMessage("timeSync failed to start.", TFT_RED);
+        fail = true;
+    }
+    else
+        timeSync.syncViaTaskRunner();
+    if (!weatherSync.begin())
+    {
+        printTerminalMessage("weatherSync failed to start.", TFT_RED);
+        fail = true;
+    }
+    else
+        weatherSync.syncViaTaskRunner();
 
     Serial.println("Starting LVGL...");
     // LVGL
@@ -308,7 +310,7 @@ void setup()
     {
         Serial.println("Failed to allocate LVGL draw buffers!");
         while (true)
-            delay(1000);
+            delay(1);
     }
 
     lv_disp_draw_buf_init(
@@ -328,7 +330,7 @@ void setup()
 
     lv_disp_drv_register(&disp_drv);
 
-    /*Initialize the input device driver*/
+    /*Initialize the touchscreen input driver*/
     static lv_indev_drv_t indev_drv;
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_POINTER;
@@ -347,7 +349,7 @@ void loop()
     commandInterface.handleSerialIn();
     brightnessControl.updateAmbient();
 
-    if (timekeeper.tick()) // Secondly updates
+    if (timekeeper.tick()) // Per-second updates
     {
         /*
         Run UI updates, update clock screen, etc. here

@@ -41,6 +41,8 @@ void Timekeeper::begin(RTC_DS3231 &rtc)
 // Syncs software time with hardware time and caches old time
 void Timekeeper::update()
 {
+    if (!mutex_) return;
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
 
     previousTime_ = currentTime_;
@@ -85,23 +87,27 @@ void Timekeeper::taskRunner(void *pvParameters)
 }
 
 // Returns cached time
-DateTime Timekeeper::time() const
+bool Timekeeper::time(DateTime& out) const
 {
+    if (!mutex_) return false;
     xSemaphoreTake(mutex_, portMAX_DELAY);
-    DateTime t = currentTime_;
+    out = currentTime_;
     xSemaphoreGive(mutex_);
-    return t;
+    return true;
 }
 
 // Sets the time. Only a simple access layer! Does not check input validity.
-void Timekeeper::setTime(DateTime time)
+bool Timekeeper::setTime(DateTime time)
 {
+    if (!mutex_) return false;
     rtc_->adjust(time);
+    return true;
 }
 
 // Returns whether time has changed
 bool Timekeeper::tick()
 {
+    if (!mutex_) return false;
     xSemaphoreTake(mutex_, portMAX_DELAY);
     bool r = tick_;
     xSemaphoreGive(mutex_);
@@ -111,6 +117,7 @@ bool Timekeeper::tick()
 // Returns whether minute has changed
 bool Timekeeper::minuteTick()
 {
+    if (!mutex_) return false;
     xSemaphoreTake(mutex_, portMAX_DELAY);
     bool r = minuteTick_;
     xSemaphoreGive(mutex_);
@@ -120,6 +127,7 @@ bool Timekeeper::minuteTick()
 // Returns whether hour has changed
 bool Timekeeper::hourTick()
 {
+    if (!mutex_) return false;
     xSemaphoreTake(mutex_, portMAX_DELAY);
     bool r = hourTick_;
     xSemaphoreGive(mutex_);
@@ -129,6 +137,7 @@ bool Timekeeper::hourTick()
 // Returns whether day has changed
 bool Timekeeper::dayTick()
 {
+    if (!mutex_) return false;
     xSemaphoreTake(mutex_, portMAX_DELAY);
     bool r = dayTick_;
     xSemaphoreGive(mutex_);

@@ -49,7 +49,7 @@ class CommandInterface
 
   private:
     static constexpr size_t MAX_ARGS = 8;
-    static constexpr size_t CMD_IN_SIZE = 128; // max size of input buffer
+    static constexpr size_t CMD_IN_SIZE = 128;   // max size of input buffer
     static constexpr size_t CMD_OUT_SIZE = 1024; // max size of output buffer
 
     static constexpr size_t NUM_COMMANDS = 12; // Update when new command is added!
@@ -69,13 +69,13 @@ class CommandInterface
         {"time", &CommandInterface::cmdTime, "time set <year> <month> <day> <hour> <minute> <second>"},
         {"log", &CommandInterface::cmdLog, "log <log <message>> || <pop> || <size> || <printall> || <dumpbuffer> || <save> || <load>"},
         {"alarm", &CommandInterface::cmdAlarm, "alarm <set> <hour> <minute> || <disable>"},
-        {"alarmvolume", &CommandInterface::cmdAlarmVolume, "alarmvolume <vol>"}, // Crashes on any argument, handles wrong argument amount fine.
+        {"alarmvolume", &CommandInterface::cmdAlarmVolume, "alarmvolume <vol>"},
         {"alarmtrack", &CommandInterface::cmdAlarmTrack, "alarmtrack <fileLocation>"},
         {"vol", &CommandInterface::cmdVol, "vol <0-21>"},
         {"play", &CommandInterface::cmdPlay, "play <path>, <vol = DEFAULT>"},
         {"stop", &CommandInterface::cmdStop, "stop"},
-        {"sync", &CommandInterface::cmdSync, "sync <time> || <weather>"}, // Crashes on valid input (sync time || weather)
-        {"wifisession", &CommandInterface::cmdWiFiSession, "wifisession <on> || <off>"}}; // Crashes on valid input (wifisession on || off)
+        {"sync", &CommandInterface::cmdSync, "sync <time> || <weather>"},
+        {"wifisession", &CommandInterface::cmdWiFiSession, "wifisession <on> || <off>"}};
 
     // Command output buffer
     char cmdOut_[CMD_OUT_SIZE];

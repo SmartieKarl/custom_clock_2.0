@@ -12,14 +12,14 @@
 #define SCREEN_HEIGHT 320
 
 #define TFT_MISO 13 // Automatically assigned with ESP8266 if not defined
-#define TFT_MOSI 12 // Automatically assigned with ESP8266 if not defined
-#define TFT_SCLK 11 // Automatically assigned with ESP8266 if not defined
+#define TFT_MOSI 11 // Automatically assigned with ESP8266 if not defined
+#define TFT_SCLK 12 // Automatically assigned with ESP8266 if not defined
 
-#define TFT_CS 10 // Chip select control pin
-#define TFT_DC 9  // Data Command control pin
+#define TFT_CS 9 // Chip select control pin
+#define TFT_DC 10  // Data Command control pin
 #define TFT_RST 8 // Reset pin
 
-#define TFT_BL 7 // LED back-light
+//#define TFT_BL 38 // LED back-light
 
 #define TOUCH_CS 4 // Chip select pin (T_CS) of touch screen
 

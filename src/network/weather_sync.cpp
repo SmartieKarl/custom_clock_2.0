@@ -201,7 +201,7 @@ void WeatherSync::taskRunner_(void *pvParameters)
     {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (instance->sync_())
-            ui_update_weather_panel(instance->snapshot_.valid, instance->snapshot_.iconCode, instance->snapshot_.tempF);
+            ui_update_weather_panel(instance->snapshot_.valid, instance->snapshot_.iconCode, instance->snapshot_.tempF); //TODO fix bug where ESP32 crashes when it tries to update the weatehr icon before UI is initialized
         // LOG IMPLEMENTATION HERE (if not sync)
     }
 }

@@ -131,14 +131,25 @@ void CommandInterface::cmdHelp(int argc, char *argv[])
 // Prints current time and date.
 void CommandInterface::cmdStatus(int argc, char *argv[])
 {
-    DateTime now = timekeeper.time();
-    CMD_APPEND("time: %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
-    CMD_APPEND("date: %02d/%02d/%04d\n", now.month(), now.day(), now.year());
+    DateTime time;
+    if (!timekeeper.time(time))
+    {
+        CMD_APPEND("Err: could not get time, timekeeper uninitialized");
+        return;
+    }
+
+    CMD_APPEND("time: %02d:%02d:%02d\n", time.hour(), time.minute(), time.second());
+    CMD_APPEND("date: %02d/%02d/%04d\n", time.month(), time.day(), time.year());
 }
 
 void CommandInterface::cmdTime(int argc, char *argv[])
 {
-    DateTime time = timekeeper.time();
+    DateTime time;
+    if (!timekeeper.time(time))
+    {
+        CMD_APPEND("Err: could not get time, timekeeper uninitialized");
+        return;
+    }
 
     if (argc == 1)
     {
@@ -483,8 +494,10 @@ void CommandInterface::cmdPlay(int argc, char *argv[])
     }
 
     audioControl.setVolume(volume);
-    audioControl.connectToSD(argv[1]);
-    CMD_APPEND("Now playing %s at volume %d", argv[1], volume);
+    if (audioControl.connectToSD(argv[1]))
+        CMD_APPEND("Now playing %s at volume %d", argv[1], volume);
+    else
+        CMD_APPEND("Err: unable to play '%s'.", argv[1]);
 }
 
 // Stops audio playback.

@@ -18,8 +18,8 @@ class Timekeeper
 
     void begin(RTC_DS3231 &rtc);
 
-    DateTime time() const;
-    void setTime(DateTime time);
+    bool time(DateTime& out) const;
+    bool setTime(DateTime time);
 
     bool tick();
     bool minuteTick();

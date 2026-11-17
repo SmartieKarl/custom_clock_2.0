@@ -8,8 +8,6 @@
 
 namespace Pins
 {
-constexpr uint8_t TOUCH_IRQ = 6;
-
 // FSPI (TFT_eSPI uses HSPI and doesn't play nice with other devices)
 constexpr uint8_t FSPI_SCK = 48;
 constexpr uint8_t FSPI_MOSI = 47;
@@ -42,6 +40,16 @@ constexpr uint8_t RGB_DIN = 41;
 constexpr uint8_t PHOTORESISTOR_IN = 1;
 constexpr uint8_t TFT_BACKLIGHT = 38;
 } // namespace Pins
+
+// Board status struct. Each hardware component that has a fail state has a corresponding bool here.
+// true indicates OK false indicates failed/no connection.
+// Biased to true so hardware setup only needs to modify struct on exception
+struct BoardStatus
+{
+    bool rtcOK = true;
+    bool rfidOK = true;
+    bool sdOK = true;
+};
 
 /*
 ========================================

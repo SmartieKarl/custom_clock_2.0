@@ -51,6 +51,11 @@ bool isValidSdPath(const char *path)
     if (path == nullptr || path[0] != '/' || path[1] == '\0')
         return false;
 
-    bool isFile = false;
-    return findFileOnSdRecursive("/", path, isFile) && isFile;
+    File file = SD.open(path);
+    if (!file)
+        return false;
+
+    const bool isFile = !file.isDirectory();
+    file.close();
+    return isFile;
 }

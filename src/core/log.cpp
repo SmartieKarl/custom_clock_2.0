@@ -27,14 +27,15 @@ void Log::log(const char *fmt, ...)
     va_end(args);
 
     // Get timestamp
-    DateTime time = timekeeper.time();
-
-    // Prepend timestamp
-    snprintf(entry, sizeof(entry),
-             "[%02d/%02d/%04d %02d:%02d:%02d]: %s",
-             time.month(), time.day(), time.year(),
-             time.hour(), time.minute(), time.second(),
-             msg);
+    DateTime time;
+    if (timekeeper.time(time))
+        snprintf(entry, sizeof(entry),
+                 "[%02d/%02d/%04d %02d:%02d:%02d]: %s",
+                 time.month(), time.day(), time.year(),
+                 time.hour(), time.minute(), time.second(),
+                 msg);
+    else
+        snprintf(entry, sizeof(entry), "[--]: %s", msg);
 
     xSemaphoreTake(mutex_, portMAX_DELAY);
     // Copy into circular buffer
