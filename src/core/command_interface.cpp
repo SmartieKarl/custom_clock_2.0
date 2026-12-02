@@ -2,6 +2,7 @@
 
 #include "alarm_system.h"
 #include "audio_control.h"
+#include "brightness_control.h"
 #include "config.h"
 #include "network_manager.h"
 #include "time_sync.h"
@@ -505,6 +506,40 @@ void CommandInterface::cmdStop(int argc, char *argv[])
 {
     audioControl.stop();
     CMD_APPEND("Ok: Audio playback stopped.");
+}
+
+// Reads brightness stats or sets the backlight brightness.
+void CommandInterface::cmdBrightness(int argc, char *argv[])
+{
+    if (argc == 2 && std::strcmp(argv[1], "stats") == 0)
+    {
+        CMD_APPEND("Brightness: %u\nAmbient light: %u",
+                   static_cast<unsigned>(brightnessControl.getBrightness()),
+                   static_cast<unsigned>(brightnessControl.getAmbientLight()));
+        return;
+    }
+
+    if (argc == 3 && std::strcmp(argv[1], "set") == 0)
+    {
+        long level;
+        if (!parseLong(argv[2], level, "brightness"))
+            return;
+
+        if (level < BrightnessConfig::BRIGHTNESS_MIN ||
+            level > BrightnessConfig::BRIGHTNESS_MAX)
+        {
+            CMD_APPEND("Err: brightness must be between %u and %u",
+                       static_cast<unsigned>(BrightnessConfig::BRIGHTNESS_MIN),
+                       static_cast<unsigned>(BrightnessConfig::BRIGHTNESS_MAX));
+            return;
+        }
+
+        brightnessControl.setBrightness(static_cast<uint8_t>(level));
+        CMD_APPEND("Brightness set to %ld", level);
+        return;
+    }
+
+    CMD_APPEND("Usage: brightness stats || brightness set <1-255>");
 }
 
 // Starts/stops persistent wifi session.

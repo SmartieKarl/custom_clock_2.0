@@ -2,17 +2,14 @@
 // #define BLYNK_PRINT Serial
 #include "blynk_client.h"
 #include "command_interface.h"
-#include "led_config.h"
+#include "led_control.h"
 #include "log.h"
 #include "network_manager.h"
 #include "scheduler.h"
 
 #include <BlynkSimpleEsp32.h>
-#include <FastLED.h>
 
 BlynkClient blynkClient; // Global shared instance
-
-extern CRGB leds[NUM_LEDS];
 
 BlynkClient::BlynkClient()
     : taskHandle_(NULL)
@@ -169,48 +166,25 @@ BLYNK_WRITE(V2)
     int g = param[1].asInt();
     int b = param[2].asInt();
 
-    ledConfig.color = CRGB(r, g, b);
-
-    fill_solid(leds, NUM_LEDS, ledConfig.color);
-    FastLED.show();
+    ledControl.setUserColor(CRGB(r, g, b));
 }
 
 // LED toggle stream macro (param 0-1)
 BLYNK_WRITE(V3)
 {
-    bool ledsOn = param.asInt(); // data stream should only accept 1 or 0
-
-    if (ledsOn)
-    {
-        ledConfig.override = true;
-        fill_solid(leds, NUM_LEDS, ledConfig.color);
-        FastLED.setBrightness(ledConfig.brightness);
-        FastLED.show();
-    }
-    else
-    {
-        ledConfig.override = false;
-        fill_solid(leds, NUM_LEDS, CRGB::Black);
-        FastLED.show();
-    }
+    ledControl.setUserEnabled(param.asInt() != 0);
 }
 
 // LED brightness stream macro (param 0-100)
 BLYNK_WRITE(V4)
 {
-    ledConfig.brightness = map(param.asInt(), 0, 100, 0, 255);
-
-    if (ledConfig.override)
-    {
-        FastLED.setBrightness(ledConfig.brightness);
-        FastLED.show();
-    }
+    ledControl.setUserBrightness(map(param.asInt(), 0, 100, 0, 255));
 }
 
 // LED animation speed stream macro (param 0-10000)
 BLYNK_WRITE(V5)
 {
-    ledConfig.animationSpeedMs = param.asInt();
+    ledControl.setUserAnimationSpeedMs(param.asInt());
 
     // Future logic for animations here
 }

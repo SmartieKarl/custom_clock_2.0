@@ -19,6 +19,7 @@ extern lv_obj_t * ui_Terminal_Keyboard;
 extern void ui_event_Switch_to_settings(lv_event_t * e);
 extern lv_obj_t * ui_Switch_to_settings;
 extern lv_obj_t * ui_Terminal_text_area;
+extern lv_obj_t * ui_Terminal_output;
 // CUSTOM VARIABLES
 
 #ifdef __cplusplus
@@ -26,4 +27,3 @@ extern lv_obj_t * ui_Terminal_text_area;
 #endif
 
 #endif
-

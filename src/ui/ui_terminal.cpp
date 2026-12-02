@@ -9,6 +9,7 @@ lv_obj_t * ui_terminal = NULL;
 lv_obj_t * ui_Terminal_Keyboard = NULL;
 lv_obj_t * ui_Switch_to_settings = NULL;
 lv_obj_t * ui_Terminal_text_area = NULL;
+lv_obj_t * ui_Terminal_output = NULL;
 // event funtions
 void ui_event_Terminal_Keyboard(lv_event_t * e)
 {
@@ -53,10 +54,21 @@ void ui_terminal_screen_init(void)
     lv_obj_set_style_bg_opa(ui_Switch_to_settings, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_src(ui_Switch_to_settings, &ui_img_exit_32_png, LV_PART_MAIN | LV_STATE_DEFAULT);
 
+    ui_Terminal_output = lv_textarea_create(ui_terminal);
+    lv_obj_set_width(ui_Terminal_output, 480);
+    lv_obj_set_height(ui_Terminal_output, 155);
+    lv_obj_set_align(ui_Terminal_output, LV_ALIGN_TOP_MID);
+    lv_textarea_set_cursor_click_pos(ui_Terminal_output, false);
+    lv_obj_set_style_text_font(ui_Terminal_output, &lv_font_montserrat_8, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui_Terminal_output, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
     ui_Terminal_text_area = lv_textarea_create(ui_terminal);
     lv_obj_set_width(ui_Terminal_text_area, 480);
-    lv_obj_set_height(ui_Terminal_text_area, 200);
+    lv_obj_set_height(ui_Terminal_text_area, 40);
+    lv_obj_set_y(ui_Terminal_text_area, 156);
     lv_obj_set_align(ui_Terminal_text_area, LV_ALIGN_TOP_MID);
+    lv_textarea_set_one_line(ui_Terminal_text_area, true);
+    lv_textarea_set_max_length(ui_Terminal_text_area, 127);
     lv_textarea_set_placeholder_text(ui_Terminal_text_area, "Type 'help' for commands");
     lv_obj_clear_flag(ui_Terminal_text_area, LV_OBJ_FLAG_CLICKABLE);      /// Flags
     lv_obj_set_style_text_font(ui_Terminal_text_area, &lv_font_montserrat_8, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -77,5 +89,6 @@ void ui_terminal_screen_destroy(void)
     ui_Terminal_Keyboard = NULL;
     ui_Switch_to_settings = NULL;
     ui_Terminal_text_area = NULL;
+    ui_Terminal_output = NULL;
 
 }

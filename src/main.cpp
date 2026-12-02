@@ -9,15 +9,13 @@
 
 #include <Audio.h>
 
-#include <FastLED.h>
-
 #include "alarm_system.h"
 #include "audio_control.h"
 #include "blynk_client.h"
 #include "brightness_control.h"
 #include "command_interface.h"
 #include "config.h"
-#include "led_config.h"
+#include "led_control.h"
 #include "log.h"
 #include "network_manager.h"
 #include "rfid_control.h"
@@ -31,7 +29,6 @@
 TFT_eSPI tft = TFT_eSPI();
 MFRC522 rfid(Pins::RFID_CS, Pins::RFID_RST);
 RTC_DS3231 rtc;
-CRGB leds[NUM_LEDS];
 
 //========================================
 // LVGL stuff
@@ -231,12 +228,7 @@ void setup()
         }
     }
 
-    // RGBW LEDs
-    FastLED.addLeds<SK6812, Pins::RGB_DIN, GRB>(leds, NUM_LEDS).setRgbw(RgbwDefault());
-    FastLED.setBrightness(255);
-    FastLED.setMaxPowerInVoltsAndMilliamps(5, 1500); // 5v 1500mA
-    FastLED.clear();
-    FastLED.show();
+    ledControl.begin();
 
     // ===== Services Init =====
     audioControl.begin(0, 3); // Core 0 and highest priority to avoid streaming lag.
@@ -348,6 +340,7 @@ void loop()
 
     commandInterface.handleSerialIn();
     brightnessControl.updateAmbient();
+    ledControl.update();
 
     if (timekeeper.tick()) // Per-second updates
     {

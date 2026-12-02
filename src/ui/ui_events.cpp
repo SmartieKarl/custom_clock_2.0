@@ -3,39 +3,126 @@
 // LVGL version: 8.3.11
 // Project name: custom_clock_2
 
+#include "command_interface.h"
+#include "led_control.h"
 #include "ui.h"
 
-void onWhiteLEDButtonToggle(lv_event_t * e)
+void onWhiteLEDButtonToggle(lv_event_t *e)
 {
-    // code here
+    lv_obj_t *button = lv_event_get_target(e);
+    bool isOn = lv_obj_has_state(button, LV_STATE_CHECKED);
+
+    // Override current LED color to white
+    if (isOn)
+    {
+        ledControl.setUserColor(CRGB::White);
+        ledControl.setUserBrightness(255);
+        ledControl.setUserEnabled(true);
+    }
+    else
+    {
+        ledControl.setUserEnabled(false);
+        ledControl.setUserOverride(false);
+    }
 }
 
-void terminalSendCommand(lv_event_t * e)
+void terminalSendCommand(lv_event_t *e)
 {
-	// Your code here
+    if (!ui_Terminal_text_area || !ui_Terminal_output)
+        return;
+
+    const char *command = lv_textarea_get_text(ui_Terminal_text_area);
+    if (!command || command[0] == '\0')
+        return;
+
+    const char *response = commandInterface.handleBlynkIn(command);
+
+    lv_textarea_set_text(ui_Terminal_output, "> ");
+    lv_textarea_add_text(ui_Terminal_output, command);
+    lv_textarea_add_text(ui_Terminal_output, "\n");
+    lv_textarea_add_text(ui_Terminal_output, response);
+    lv_textarea_set_cursor_pos(ui_Terminal_output, LV_TEXTAREA_CURSOR_LAST);
+    lv_textarea_set_text(ui_Terminal_text_area, "");
 }
 
-void onLEDColorWheelUpdate(lv_event_t * e)
+static CRGB getLEDColorWheelRGB(lv_obj_t *wheel)
 {
-	// Your code here
+    lv_color32_t color32;
+    color32.full = lv_color_to32(lv_colorwheel_get_rgb(wheel));
+    return CRGB(color32.ch.red, color32.ch.green, color32.ch.blue);
 }
 
-void onLEDSaturationSliderUpdate(lv_event_t * e)
+static CRGB getSelectedLEDColor()
 {
-	// Your code here
+    if (!ui_LED_Color_Wheel)
+        return ledControl.getUserColor();
+
+    CRGB color = getLEDColorWheelRGB(ui_LED_Color_Wheel);
+    if (ui_LED_Saturation_Slider)
+    {
+        const int saturation = lv_slider_get_value(ui_LED_Saturation_Slider);
+        CHSV hsv = rgb2hsv_approximate(color);
+        hsv.s = static_cast<uint8_t>((saturation * 255 + 50) / 100);
+        hsv2rgb_rainbow(hsv, color);
+    }
+
+    return color;
 }
 
-void onLEDButtonToggle(lv_event_t * e)
+static void applySelectedLEDColor()
 {
-	// Your code here
+    const CRGB color = getSelectedLEDColor();
+    ledControl.setUserColor(color);
+
+    if (ui_LED_Toggle_Button &&
+        lv_obj_has_state(ui_LED_Toggle_Button, LV_STATE_CHECKED))
+    {
+        lv_obj_set_style_bg_color(ui_LED_Toggle_Button,
+                                  lv_color_make(color.r, color.g, color.b),
+                                  LV_PART_MAIN | LV_STATE_CHECKED);
+    }
 }
 
-void onLEDBrightnessSliderUpdate(lv_event_t * e)
+void onLEDColorWheelUpdate(lv_event_t *e)
 {
-	// Your code here
+    if (!lv_event_get_target(e))
+        return;
+
+    applySelectedLEDColor();
 }
 
-void handleBlynkButtonPressed(lv_event_t * e)
+void onLEDSaturationSliderUpdate(lv_event_t *e)
 {
-	// Your code here
+    if (!lv_event_get_target(e))
+        return;
+
+    applySelectedLEDColor();
+}
+
+void onLEDButtonToggle(lv_event_t *e)
+{
+    lv_obj_t *button = lv_event_get_target(e);
+    bool isOn = lv_obj_has_state(button, LV_STATE_CHECKED);
+
+    if (isOn)
+    {
+        applySelectedLEDColor();
+    }
+
+    ledControl.setUserEnabled(isOn);
+}
+
+void onLEDBrightnessSliderUpdate(lv_event_t *e)
+{
+    lv_obj_t *slider = lv_event_get_target(e);
+    if (!slider)
+        return;
+
+    const int brightness = lv_slider_get_value(slider);
+    ledControl.setUserBrightness(static_cast<uint8_t>((brightness * 255 + 50) / 100));
+}
+
+void handleBlynkButtonPressed(lv_event_t *e)
+{
+    // Your code here
 }

@@ -42,6 +42,7 @@ class CommandInterface
     void cmdVol(int argc, char *argv[]);
     void cmdPlay(int argc, char *argv[]);
     void cmdStop(int argc, char *argv[]);
+    void cmdBrightness(int argc, char *argv[]);
 
     // Network
     void cmdWiFiSession(int argc, char *argv[]);
@@ -52,7 +53,7 @@ class CommandInterface
     static constexpr size_t CMD_IN_SIZE = 128;   // max size of input buffer
     static constexpr size_t CMD_OUT_SIZE = 1024; // max size of output buffer
 
-    static constexpr size_t NUM_COMMANDS = 12; // Update when new command is added!
+    static constexpr size_t NUM_COMMANDS = 13; // Update when new command is added!
 
     using CommandHandler = void (CommandInterface::*)(int argc, char *argv[]);
     struct Command
@@ -75,7 +76,8 @@ class CommandInterface
         {"play", &CommandInterface::cmdPlay, "play <path>, <vol = DEFAULT>"},
         {"stop", &CommandInterface::cmdStop, "stop"},
         {"sync", &CommandInterface::cmdSync, "sync <time> || <weather>"},
-        {"wifisession", &CommandInterface::cmdWiFiSession, "wifisession <on> || <off>"}};
+        {"wifisession", &CommandInterface::cmdWiFiSession, "wifisession <on> || <off>"},
+        {"brightness", &CommandInterface::cmdBrightness, "brightness stats || set <1-255>"}};
 
     // Command output buffer
     char cmdOut_[CMD_OUT_SIZE];
