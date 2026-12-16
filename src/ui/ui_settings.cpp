@@ -4,14 +4,13 @@
 // Project name: custom_clock_2
 
 #include "ui.h"
+#include "led_config.h"
 
 lv_obj_t * ui_settings = NULL;
 lv_obj_t * ui_LED_Color_Wheel = NULL;
-lv_obj_t * ui_LED_Saturation_Slider = NULL;
 lv_obj_t * ui_LED_Toggle_Button = NULL;
 lv_obj_t * ui_Light_Control_Title = NULL;
 lv_obj_t * ui_Switch_to_clock = NULL;
-lv_obj_t * ui_LED_Brightness_Slider = NULL;
 lv_obj_t * ui_Go_to_terminal = NULL;
 lv_obj_t * ui_Blynk_connect = NULL;
 lv_obj_t * ui_Go_to_time_settings = NULL;
@@ -27,15 +26,6 @@ void ui_event_LED_Color_Wheel(lv_event_t * e)
 
     if(event_code == LV_EVENT_VALUE_CHANGED) {
         onLEDColorWheelUpdate(e);
-    }
-}
-
-void ui_event_LED_Saturation_Slider(lv_event_t * e)
-{
-    lv_event_code_t event_code = lv_event_get_code(e);
-
-    if(event_code == LV_EVENT_VALUE_CHANGED) {
-        onLEDSaturationSliderUpdate(e);
     }
 }
 
@@ -55,15 +45,6 @@ void ui_event_Switch_to_clock(lv_event_t * e)
 
     if(event_code == LV_EVENT_RELEASED) {
         _ui_screen_change(&ui_clock, LV_SCR_LOAD_ANIM_OUT_TOP, 500, 0, &ui_clock_screen_init);
-    }
-}
-
-void ui_event_LED_Brightness_Slider(lv_event_t * e)
-{
-    lv_event_code_t event_code = lv_event_get_code(e);
-
-    if(event_code == LV_EVENT_VALUE_CHANGED) {
-        onLEDBrightnessSliderUpdate(e);
     }
 }
 
@@ -105,42 +86,28 @@ void ui_settings_screen_init(void)
     lv_obj_set_width(ui_LED_Color_Wheel, 150);
     lv_obj_set_height(ui_LED_Color_Wheel, 150);
     lv_obj_set_align(ui_LED_Color_Wheel, LV_ALIGN_CENTER);
-
-    ui_LED_Saturation_Slider = lv_slider_create(ui_settings);
-    lv_slider_set_value(ui_LED_Saturation_Slider, 0, LV_ANIM_OFF);
-    if(lv_slider_get_mode(ui_LED_Saturation_Slider) == LV_SLIDER_MODE_RANGE) lv_slider_set_left_value(
-            ui_LED_Saturation_Slider, 0, LV_ANIM_OFF);
-    lv_obj_set_width(ui_LED_Saturation_Slider, 150);
-    lv_obj_set_height(ui_LED_Saturation_Slider, 10);
-    lv_obj_set_x(ui_LED_Saturation_Slider, 0);
-    lv_obj_set_y(ui_LED_Saturation_Slider, 110);
-    lv_obj_set_align(ui_LED_Saturation_Slider, LV_ALIGN_CENTER);
-    lv_obj_set_style_bg_color(ui_LED_Saturation_Slider, lv_color_hex(0x888888), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Saturation_Slider, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_color(ui_LED_Saturation_Slider, lv_color_hex(0xFF0000), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_dir(ui_LED_Saturation_Slider, LV_GRAD_DIR_HOR, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    lv_obj_set_style_bg_color(ui_LED_Saturation_Slider, lv_color_hex(0x888888), LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Saturation_Slider, 255, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_color(ui_LED_Saturation_Slider, lv_color_hex(0xFF0000), LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_dir(ui_LED_Saturation_Slider, LV_GRAD_DIR_HOR, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-
-    lv_obj_set_style_bg_color(ui_LED_Saturation_Slider, lv_color_hex(0xFFFFFF), LV_PART_KNOB | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Saturation_Slider, 255, LV_PART_KNOB | LV_STATE_DEFAULT);
+    lv_obj_set_style_arc_width(ui_LED_Color_Wheel, 20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_color_hsv_t wheelHsv = lv_color_rgb_to_hsv(ledConfig.color.r, ledConfig.color.g, ledConfig.color.b);
+    wheelHsv.s = 100;
+    wheelHsv.v = 100;
+    lv_colorwheel_set_hsv(ui_LED_Color_Wheel, wheelHsv);
 
     ui_LED_Toggle_Button = lv_btn_create(ui_settings);
-    lv_obj_set_width(ui_LED_Toggle_Button, 50);
-    lv_obj_set_height(ui_LED_Toggle_Button, 50);
+    lv_obj_set_width(ui_LED_Toggle_Button, 110);
+    lv_obj_set_height(ui_LED_Toggle_Button, 44);
+    lv_obj_set_y(ui_LED_Toggle_Button, 120);
     lv_obj_set_align(ui_LED_Toggle_Button, LV_ALIGN_CENTER);
     lv_obj_add_flag(ui_LED_Toggle_Button, LV_OBJ_FLAG_CHECKABLE | LV_OBJ_FLAG_SCROLL_ON_FOCUS);     /// Flags
+    if (ledConfig.override)
+        lv_obj_add_state(ui_LED_Toggle_Button, LV_STATE_CHECKED);
     lv_obj_clear_flag(ui_LED_Toggle_Button, LV_OBJ_FLAG_SCROLLABLE);      /// Flags
-    lv_obj_set_style_radius(ui_LED_Toggle_Button, 25, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui_LED_Toggle_Button, 12, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_color(ui_LED_Toggle_Button, lv_color_hex(0x333333), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_LED_Toggle_Button, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_src(ui_LED_Toggle_Button, &ui_img_1322430811, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_recolor(ui_LED_Toggle_Button, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_recolor_opa(ui_LED_Toggle_Button, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_radius(ui_LED_Toggle_Button, 25, LV_PART_MAIN | LV_STATE_CHECKED);
+    lv_obj_set_style_radius(ui_LED_Toggle_Button, 12, LV_PART_MAIN | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(ui_LED_Toggle_Button, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_CHECKED);
     lv_obj_set_style_bg_opa(ui_LED_Toggle_Button, 255, LV_PART_MAIN | LV_STATE_CHECKED);
     lv_obj_set_style_bg_img_src(ui_LED_Toggle_Button, &ui_img_1322430811, LV_PART_MAIN | LV_STATE_CHECKED);
@@ -151,8 +118,9 @@ void ui_settings_screen_init(void)
     lv_obj_set_width(ui_Light_Control_Title, LV_SIZE_CONTENT);   /// 1
     lv_obj_set_height(ui_Light_Control_Title, LV_SIZE_CONTENT);    /// 1
     lv_obj_set_x(ui_Light_Control_Title, 0);
-    lv_obj_set_y(ui_Light_Control_Title, -36);
+    lv_obj_set_y(ui_Light_Control_Title, 0);
     lv_obj_set_align(ui_Light_Control_Title, LV_ALIGN_CENTER);
+    lv_obj_clear_flag(ui_Light_Control_Title, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_text(ui_Light_Control_Title, "Light Control");
     lv_obj_set_style_text_font(ui_Light_Control_Title, &lv_font_montserrat_8, LV_PART_MAIN | LV_STATE_DEFAULT);
 
@@ -167,29 +135,6 @@ void ui_settings_screen_init(void)
     lv_obj_set_style_bg_color(ui_Switch_to_clock, lv_color_hex(0xE30000), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_Switch_to_clock, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_src(ui_Switch_to_clock, &ui_img_exit_32_png, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    ui_LED_Brightness_Slider = lv_slider_create(ui_settings);
-    lv_slider_set_value(ui_LED_Brightness_Slider, 0, LV_ANIM_OFF);
-    if(lv_slider_get_mode(ui_LED_Brightness_Slider) == LV_SLIDER_MODE_RANGE) lv_slider_set_left_value(
-            ui_LED_Brightness_Slider, 0, LV_ANIM_OFF);
-    lv_obj_set_width(ui_LED_Brightness_Slider, 150);
-    lv_obj_set_height(ui_LED_Brightness_Slider, 10);
-    lv_obj_set_x(ui_LED_Brightness_Slider, 0);
-    lv_obj_set_y(ui_LED_Brightness_Slider, 140);
-    lv_obj_set_align(ui_LED_Brightness_Slider, LV_ALIGN_CENTER);
-    lv_obj_set_style_bg_color(ui_LED_Brightness_Slider, lv_color_hex(0x000000), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Brightness_Slider, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_color(ui_LED_Brightness_Slider, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_dir(ui_LED_Brightness_Slider, LV_GRAD_DIR_HOR, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    lv_obj_set_style_radius(ui_LED_Brightness_Slider, 0, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_color(ui_LED_Brightness_Slider, lv_color_hex(0x000000), LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Brightness_Slider, 255, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_color(ui_LED_Brightness_Slider, lv_color_hex(0xFFFFFF), LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_dir(ui_LED_Brightness_Slider, LV_GRAD_DIR_HOR, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-
-    lv_obj_set_style_bg_color(ui_LED_Brightness_Slider, lv_color_hex(0xFFFFFF), LV_PART_KNOB | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_LED_Brightness_Slider, 255, LV_PART_KNOB | LV_STATE_DEFAULT);
 
     ui_Go_to_terminal = lv_btn_create(ui_settings);
     lv_obj_set_width(ui_Go_to_terminal, 50);
@@ -218,12 +163,6 @@ void ui_settings_screen_init(void)
     lv_obj_set_style_border_color(ui_Blynk_connect, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_opa(ui_Blynk_connect, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(ui_Blynk_connect, 1, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_radius(ui_Blynk_connect, 25, LV_PART_MAIN | LV_STATE_USER_1);
-    lv_obj_set_style_bg_color(ui_Blynk_connect, lv_color_hex(0xD1FF39), LV_PART_MAIN | LV_STATE_USER_1);
-    lv_obj_set_style_bg_opa(ui_Blynk_connect, 255, LV_PART_MAIN | LV_STATE_USER_1);
-    lv_obj_set_style_bg_img_src(ui_Blynk_connect, &ui_img_blynk_connected_50_png, LV_PART_MAIN | LV_STATE_USER_1);
-    lv_obj_set_style_bg_img_recolor(ui_Blynk_connect, lv_color_hex(0x000000), LV_PART_MAIN | LV_STATE_USER_1);
-    lv_obj_set_style_bg_img_recolor_opa(ui_Blynk_connect, 255, LV_PART_MAIN | LV_STATE_USER_1);
 
     ui_Go_to_time_settings = lv_btn_create(ui_settings);
     lv_obj_set_width(ui_Go_to_time_settings, 50);
@@ -297,10 +236,8 @@ void ui_settings_screen_init(void)
     lv_obj_set_style_text_font(ui_Settings_title, &lv_font_montserrat_32, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_add_event_cb(ui_LED_Color_Wheel, ui_event_LED_Color_Wheel, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_LED_Saturation_Slider, ui_event_LED_Saturation_Slider, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_LED_Toggle_Button, ui_event_LED_Toggle_Button, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Switch_to_clock, ui_event_Switch_to_clock, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_LED_Brightness_Slider, ui_event_LED_Brightness_Slider, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Go_to_terminal, ui_event_Go_to_terminal, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Blynk_connect, ui_event_Blynk_connect, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Go_to_time_settings, ui_event_Go_to_time_settings, LV_EVENT_ALL, NULL);
@@ -314,11 +251,9 @@ void ui_settings_screen_destroy(void)
     // NULL screen variables
     ui_settings = NULL;
     ui_LED_Color_Wheel = NULL;
-    ui_LED_Saturation_Slider = NULL;
     ui_LED_Toggle_Button = NULL;
     ui_Light_Control_Title = NULL;
     ui_Switch_to_clock = NULL;
-    ui_LED_Brightness_Slider = NULL;
     ui_Go_to_terminal = NULL;
     ui_Blynk_connect = NULL;
     ui_Go_to_time_settings = NULL;

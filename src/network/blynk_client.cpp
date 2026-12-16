@@ -6,9 +6,16 @@
 #include "log.h"
 #include "network_manager.h"
 #include "scheduler.h"
+#include "ui_events.h"
 
 #include <BlynkSimpleEsp32.h>
 #include <FastLED.h>
+
+namespace
+{
+constexpr uint32_t CONNECT_REQUEST = 1u << 0;
+constexpr uint32_t TOGGLE_REQUEST = 1u << 1;
+}
 
 BlynkClient blynkClient; // Global shared instance
 
@@ -26,7 +33,7 @@ bool BlynkClient::begin()
             "blynkClient",
             [](void *context)
             {
-                static_cast<BlynkClient *>(context)->connectViaTaskRunner();
+                static_cast<BlynkClient *>(context)->connect();
             },
             this))
     {
@@ -48,7 +55,7 @@ bool BlynkClient::begin()
     return taskHandle_ != NULL;
 }
 
-bool BlynkClient::connect()
+bool BlynkClient::connectUtil()
 {
     constexpr int MAX_RETRIES = 5;
     constexpr unsigned long BURST_MS = 20000; // How long the ocnnect session will stay open
@@ -74,32 +81,65 @@ bool BlynkClient::connect()
     if (!connected)
     {
         Serial.println("BlynkClient: failed to connect to Blynk cloud.");
+        setBlynkConnectionState(false);
         return false;
     }
 
     Blynk.connect(10000);
 
     if (!Blynk.connected())
+    {
+        setBlynkConnectionState(false);
+        networkManager.endWiFiSession();
         return false;
+    }
 
     const unsigned long start = millis();
     while (networkManager.isWiFiPersistent() || millis() - start < BURST_MS)
     {
         Blynk.run();
+
+        uint32_t notification = 0;
+        if (xTaskNotifyWait(0, UINT32_MAX, &notification, 0) == pdTRUE &&
+            (notification & TOGGLE_REQUEST) != 0)
+        {
+            Blynk.disconnect();
+            break;
+        }
+
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
     Blynk.disconnect();
+    setBlynkConnectionState(false);
     networkManager.endWiFiSession();
     Serial.println("BlynkClient: WiFi session ended.");
     return true;
 }
 
 // Notifies the taskRunner to run sync(). Recommended to prevent blocking.
-void BlynkClient::connectViaTaskRunner()
+void BlynkClient::connect()
 {
-    if (taskHandle_ != NULL)
-        xTaskNotifyGive(taskHandle_);
+    if (taskHandle_ == NULL)
+    {
+        Serial.println("BlynkClient: cannot request connection; task is not running.");
+        return;
+    }
+
+    if (xTaskNotify(taskHandle_, CONNECT_REQUEST, eSetBits) != pdPASS)
+        Serial.println("BlynkClient: failed to queue connection request.");
+}
+
+void BlynkClient::toggleConnectionViaTaskRunner()
+{
+    if (taskHandle_ == NULL)
+    {
+        Serial.println("BlynkClient: cannot toggle connection; task is not running.");
+        return;
+    }
+
+    if (xTaskNotify(taskHandle_, TOGGLE_REQUEST, eSetBits) != pdPASS)
+        Serial.println("BlynkClient: failed to queue connection toggle.");
 }
 
 void BlynkClient::taskRunner_(void *pvParameters)
@@ -108,8 +148,27 @@ void BlynkClient::taskRunner_(void *pvParameters)
 
     for (;;)
     {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        instance->connect();
+        uint32_t notification = 0;
+        if (xTaskNotifyWait(0, UINT32_MAX, &notification, portMAX_DELAY) != pdTRUE)
+            continue;
+
+        if ((notification & TOGGLE_REQUEST) != 0)
+        {
+            if (Blynk.connected())
+            {
+                Blynk.disconnect();
+                networkManager.endWiFiSession();
+                setBlynkConnectionState(false);
+            }
+            else
+            {
+                instance->connectUtil();
+            }
+        }
+        else if ((notification & CONNECT_REQUEST) != 0)
+        {
+            instance->connectUtil();
+        }
     }
 }
 
@@ -133,6 +192,7 @@ void BlynkClient::handleVirtualWrite_0_(const char *param)
 void BlynkClient::handleConnected_()
 {
     Serial.println("BlynkClient: connected");
+    setBlynkConnectionState(true);
     Blynk.sendCmd(BLYNK_CMD_PING);
     Blynk.syncAll();
 
@@ -152,6 +212,12 @@ void BlynkClient::handleConnected_()
         Blynk.virtualWrite(V1, summary);
         Blynk.logEvent("clock_log", summary);
     }
+}
+
+void BlynkClient::handleDisconnected_()
+{
+    Serial.println("BlynkClient: disconnected");
+    setBlynkConnectionState(false);
 }
 
 // Command stream macro
@@ -204,6 +270,7 @@ BLYNK_WRITE(V4)
     {
         FastLED.setBrightness(ledConfig.brightness);
         FastLED.show();
+        Serial.printf("Set led brightness to %d.\n", ledConfig.brightness);
     }
 }
 
@@ -219,4 +286,9 @@ BLYNK_WRITE(V5)
 BLYNK_CONNECTED()
 {
     blynkClient.handleConnected_();
+}
+
+BLYNK_DISCONNECTED()
+{
+    blynkClient.handleDisconnected_();
 }

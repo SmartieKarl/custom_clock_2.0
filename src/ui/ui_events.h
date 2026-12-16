@@ -6,6 +6,12 @@
 #ifndef _UI_EVENTS_H
 #define _UI_EVENTS_H
 
+#include "lvgl.h"
+
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -13,10 +19,10 @@ extern "C" {
 void onWhiteLEDButtonToggle(lv_event_t * e);
 void terminalSendCommand(lv_event_t * e);
 void onLEDColorWheelUpdate(lv_event_t * e);
-void onLEDSaturationSliderUpdate(lv_event_t * e);
 void onLEDButtonToggle(lv_event_t * e);
-void onLEDBrightnessSliderUpdate(lv_event_t * e);
 void handleBlynkButtonPressed(lv_event_t * e);
+void setBlynkConnectionState(bool connected);
+void updateBlynkConnectionState(void);
 
 #ifdef __cplusplus
 } /*extern "C"*/

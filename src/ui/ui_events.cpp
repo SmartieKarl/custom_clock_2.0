@@ -4,10 +4,48 @@
 // Project name: custom_clock_2
 
 #include "ui.h"
+#include "blynk_client.h"
+#include "led_config.h"
+
+#include <atomic>
+
+extern CRGB leds[NUM_LEDS];
+
+namespace
+{
+std::atomic<int> pendingBlynkState{-1};
+
+void applyLedConfig()
+{
+    if (!ledConfig.override)
+        return;
+
+    FastLED.setBrightness(ledConfig.brightness);
+    fill_solid(leds, NUM_LEDS, ledConfig.color);
+    FastLED.show();
+}
+}
 
 void onWhiteLEDButtonToggle(lv_event_t * e)
 {
-    // code here
+    const bool enabled = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+
+    if (ui_LED_Toggle_Button != nullptr)
+        lv_obj_clear_state(ui_LED_Toggle_Button, LV_STATE_CHECKED);
+
+    if (enabled)
+    {
+        ledConfig.override = true;
+        FastLED.setBrightness(255);
+        fill_solid(leds, NUM_LEDS, CRGB::White);
+    }
+    else
+    {
+        ledConfig.override = false;
+        fill_solid(leds, NUM_LEDS, CRGB::Black);
+    }
+
+    FastLED.show();
 }
 
 void terminalSendCommand(lv_event_t * e)
@@ -17,25 +55,47 @@ void terminalSendCommand(lv_event_t * e)
 
 void onLEDColorWheelUpdate(lv_event_t * e)
 {
-	// Your code here
-}
-
-void onLEDSaturationSliderUpdate(lv_event_t * e)
-{
-	// Your code here
+    lv_color32_t color32;
+    color32.full = lv_color_to32(lv_colorwheel_get_rgb(lv_event_get_target(e)));
+    ledConfig.color = CRGB(color32.ch.red, color32.ch.green, color32.ch.blue);
+    applyLedConfig();
 }
 
 void onLEDButtonToggle(lv_event_t * e)
 {
-	// Your code here
-}
+    ledConfig.override = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
 
-void onLEDBrightnessSliderUpdate(lv_event_t * e)
-{
-	// Your code here
+    if (ui_LED_Toggle_Button2 != nullptr)
+        lv_obj_clear_state(ui_LED_Toggle_Button2, LV_STATE_CHECKED);
+
+    if (ledConfig.override)
+    {
+        applyLedConfig();
+    }
+    else
+    {
+        fill_solid(leds, NUM_LEDS, CRGB::Black);
+        FastLED.show();
+    }
 }
 
 void handleBlynkButtonPressed(lv_event_t * e)
 {
-	// Your code here
+    lv_obj_set_style_bg_img_src(ui_Blynk_connect, &ui_img_blynk_50_png, LV_PART_MAIN | LV_STATE_DEFAULT);
+    blynkClient.toggleConnectionViaTaskRunner();
+}
+
+void setBlynkConnectionState(bool connected)
+{
+    pendingBlynkState.store(connected ? 1 : 0, std::memory_order_release);
+}
+
+void updateBlynkConnectionState(void)
+{
+    const int state = pendingBlynkState.exchange(-1, std::memory_order_acq_rel);
+    if (state < 0 || ui_Blynk_connect == nullptr)
+        return;
+
+    const lv_img_dsc_t *image = state ? &ui_img_blynk_connected_50_png : &ui_img_blynk_disconnected_50_png;
+    lv_obj_set_style_bg_img_src(ui_Blynk_connect, image, LV_PART_MAIN | LV_STATE_DEFAULT);
 }

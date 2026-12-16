@@ -6,6 +6,8 @@
 #ifndef UI_CLOCK_H
 #define UI_CLOCK_H
 
+#include "lvgl.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,6 +28,14 @@ extern lv_obj_t * ui_clockFaceH;
 extern lv_obj_t * ui_weather;
 extern lv_obj_t * ui_weatherIcon;
 extern lv_obj_t * ui_weatherTemp;
+extern lv_obj_t * ui_alarmWidget;
+extern lv_obj_t * ui_alarmFrame;
+extern lv_obj_t * ui_alarmLabel;
+extern lv_obj_t * ui_alarmTitle;
+extern void ui_update_alarm_widget(void);
+extern void ui_queue_alarm_widget_update(void);
+extern void ui_process_alarm_widget_update(void);
+extern void ui_event_Alarm_Widget(lv_event_t * e);
 extern void ui_event_Button8(lv_event_t * e);
 extern lv_obj_t * ui_Button8;
 // CUSTOM VARIABLES
@@ -35,4 +45,3 @@ extern lv_obj_t * ui_Button8;
 #endif
 
 #endif
-

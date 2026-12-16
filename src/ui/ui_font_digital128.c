@@ -5083,9 +5083,9 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 3556, .adv_w = 335, .box_w = 9, .box_h = 9, .ofs_x = 6, .ofs_y = 0},
     {.bitmap_index = 3567, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
     {.bitmap_index = 4082, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
-    {.bitmap_index = 4597, .adv_w = 335, .box_w = 9, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
+    {.bitmap_index = 4597, .adv_w = 968, .box_w = 9, .box_h = 84, .ofs_x = 46, .ofs_y = 0},
     {.bitmap_index = 4692, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
-    {.bitmap_index = 5207, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 5, .ofs_y = 0},
+    {.bitmap_index = 5207, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
     {.bitmap_index = 5722, .adv_w = 968, .box_w = 49, .box_h = 83, .ofs_x = 6, .ofs_y = 0},
     {.bitmap_index = 6231, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
     {.bitmap_index = 6746, .adv_w = 968, .box_w = 49, .box_h = 84, .ofs_x = 6, .ofs_y = 0},
@@ -5241,4 +5241,3 @@ lv_font_t ui_font_digital128 = {
 
 
 #endif /*#if UI_FONT_DIGITAL128*/
-

@@ -3,6 +3,7 @@
 #include "config.h"
 #include "timekeeper.h"
 #include <RTClib.h>
+#include <atomic>
 #include <stdint.h>
 
 // alarm_system.h
@@ -42,7 +43,7 @@ class AlarmSystem
     static constexpr uint8_t RTC_ALARM_NUM_ = 1; // RTC has 2 hardware alarms, use only one
     RTC_DS3231 *rtc_;
 
-    bool ringing_;
+    std::atomic<bool> ringing_;
     AlarmTime alarm_;
 
     uint8_t alarmVolume_ = 15;

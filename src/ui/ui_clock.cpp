@@ -5,7 +5,10 @@
 
 #include "ui.h"
 
+#include "alarm_system.h"
 #include "timekeeper.h"
+
+#include <atomic>
 
 lv_obj_t *ui_clock = NULL;
 lv_obj_t *ui_LED_Toggle_Button2 = NULL;
@@ -17,7 +20,34 @@ lv_obj_t *ui_clockFaceH = NULL;
 lv_obj_t *ui_weather = NULL;
 lv_obj_t *ui_weatherIcon = NULL;
 lv_obj_t *ui_weatherTemp = NULL;
+lv_obj_t *ui_alarmWidget = NULL;
+lv_obj_t *ui_alarmFrame = NULL;
+lv_obj_t *ui_alarmLabel = NULL;
+lv_obj_t *ui_alarmTitle = NULL;
 lv_obj_t *ui_Button8 = NULL;
+
+namespace
+{
+std::atomic<bool> alarmWidgetUpdatePending{false};
+
+bool alarmPressActive = false;
+bool alarmLongAction = false;
+bool alarmPressOnLeft = false;
+
+void adjustAlarmTime(bool decrement)
+{
+    const AlarmTime alarm = alarmSystem.getAlarm();
+    int totalMinutes = static_cast<int>(alarm.hour) * 60 + alarm.minute;
+    totalMinutes += decrement ? -30 : 30;
+    totalMinutes = (totalMinutes + 24 * 60) % (24 * 60);
+
+    alarmSystem.setAlarm(
+        static_cast<uint8_t>(totalMinutes / 60),
+        static_cast<uint8_t>(totalMinutes % 60),
+        alarm.enabled);
+    ui_update_alarm_widget();
+}
+}
 
 // update functions
 void ui_update_clock_face()
@@ -33,6 +63,46 @@ void ui_update_clock_face()
     lv_label_set_text_fmt(ui_clockFaceH, "%02d", time.hour());
     lv_label_set_text_fmt(ui_clockFaceM, "%02d", time.minute());
     lv_label_set_text_fmt(ui_clockFaceS, "%02d", time.second());
+
+    ui_update_alarm_widget();
+}
+
+void ui_update_alarm_widget()
+{
+    const AlarmTime alarm = alarmSystem.getAlarm();
+
+    if (ui_alarmTitle != NULL)
+    {
+        const char *title = alarmSystem.ringing()
+            ? "Alarm ringing!"
+            : (alarm.enabled ? "Alarm set" : "Alarm not set");
+        lv_label_set_text(ui_alarmTitle, title);
+        lv_obj_align_to(ui_alarmTitle, ui_alarmFrame, LV_ALIGN_TOP_RIGHT, -12, -8);
+    }
+
+    if (ui_alarmLabel == NULL)
+        return;
+
+    lv_label_set_text_fmt(
+        ui_alarmLabel,
+        "%02u:%02u",
+        static_cast<unsigned>(alarm.hour),
+        static_cast<unsigned>(alarm.minute));
+    lv_obj_set_style_text_color(
+        ui_alarmLabel,
+        alarm.enabled ? lv_color_hex(0xFFFFFF) : lv_color_hex(0x808080),
+        LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
+void ui_queue_alarm_widget_update(void)
+{
+    alarmWidgetUpdatePending.store(true, std::memory_order_release);
+}
+
+void ui_process_alarm_widget_update(void)
+{
+    if (alarmWidgetUpdatePending.exchange(false, std::memory_order_acq_rel))
+        ui_update_alarm_widget();
 }
 
 void ui_update_weather_panel(bool valid, const char *imgID, uint8_t temp)
@@ -109,10 +179,71 @@ void ui_event_Button8(lv_event_t *e)
 {
     lv_event_code_t event_code = lv_event_get_code(e);
 
-    if (event_code == LV_EVENT_RELEASED)
+    if (event_code == LV_EVENT_PRESSED)
     {
         _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_OVER_BOTTOM, 500, 0, &ui_settings_screen_init);
     }
+}
+
+void ui_event_Alarm_Widget(lv_event_t *e)
+{
+    const lv_event_code_t eventCode = lv_event_get_code(e);
+
+    if (eventCode == LV_EVENT_PRESSED)
+    {
+        alarmPressActive = true;
+        alarmLongAction = false;
+
+        lv_indev_t *indev = lv_indev_get_act();
+        if (indev == NULL)
+        {
+            alarmPressActive = false;
+            return;
+        }
+
+        lv_point_t point;
+        lv_indev_get_point(indev, &point);
+
+        const int32_t midpoint = lv_disp_get_hor_res(lv_disp_get_default()) / 2;
+        alarmPressOnLeft = point.x < midpoint;
+        return;
+    }
+
+    if (eventCode == LV_EVENT_LONG_PRESSED)
+    {
+        if (!alarmPressActive || alarmLongAction)
+            return;
+
+        alarmLongAction = true;
+        const AlarmTime alarm = alarmSystem.getAlarm();
+        alarmSystem.setAlarm(alarm.hour, alarm.minute, !alarm.enabled);
+        ui_update_alarm_widget();
+        return;
+    }
+
+    if (eventCode == LV_EVENT_PRESS_LOST)
+    {
+        alarmPressActive = false;
+        alarmLongAction = false;
+        return;
+    }
+
+    if (eventCode == LV_EVENT_RELEASED)
+    {
+        alarmPressActive = false;
+        return;
+    }
+
+    if (eventCode != LV_EVENT_SHORT_CLICKED)
+        return;
+
+    if (alarmLongAction)
+    {
+        alarmLongAction = false;
+        return;
+    }
+
+    adjustAlarmTime(alarmPressOnLeft);
 }
 
 // build funtions
@@ -123,6 +254,45 @@ void ui_clock_screen_init(void)
     lv_obj_clear_flag(ui_clock, LV_OBJ_FLAG_SCROLLABLE); /// Flags
     lv_obj_set_style_bg_color(ui_clock, lv_color_hex(0x15171A), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_clock, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    ui_alarmWidget = lv_obj_create(ui_clock);
+    lv_obj_remove_style_all(ui_alarmWidget);
+    const lv_coord_t screenWidth = lv_disp_get_hor_res(lv_disp_get_default());
+    const lv_coord_t screenHeight = lv_disp_get_ver_res(lv_disp_get_default());
+    lv_obj_set_size(ui_alarmWidget, screenWidth, screenHeight / 2);
+    lv_obj_align(ui_alarmWidget, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_flag(ui_alarmWidget, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(ui_alarmWidget, LV_OBJ_FLAG_SCROLLABLE);
+
+    ui_alarmFrame = lv_obj_create(ui_alarmWidget);
+    lv_obj_remove_style_all(ui_alarmFrame);
+    lv_obj_set_size(ui_alarmFrame, 112, 68);
+    lv_obj_set_pos(ui_alarmFrame, screenWidth - 112, 100);
+    lv_obj_set_style_radius(ui_alarmFrame, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_color(ui_alarmFrame, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_opa(ui_alarmFrame, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(ui_alarmFrame, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_side(
+        ui_alarmFrame,
+        static_cast<lv_border_side_t>(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT),
+        LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_clear_flag(ui_alarmFrame, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+
+    ui_alarmTitle = lv_label_create(ui_alarmWidget);
+    lv_label_set_text(ui_alarmTitle, "Alarm");
+    lv_obj_align_to(ui_alarmTitle, ui_alarmFrame, LV_ALIGN_TOP_RIGHT, -12, -8);
+    lv_obj_clear_flag(ui_alarmTitle, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(ui_alarmTitle, lv_color_hex(0x15171A), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(ui_alarmTitle, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_hor(ui_alarmTitle, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(ui_alarmTitle, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_alarmTitle, &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    ui_alarmLabel = lv_label_create(ui_alarmWidget);
+    lv_obj_align(ui_alarmLabel, LV_ALIGN_BOTTOM_RIGHT, -12, -12);
+    lv_obj_clear_flag(ui_alarmLabel, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_text_color(ui_alarmLabel, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_alarmLabel, &lv_font_montserrat_28, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ui_LED_Toggle_Button2 = lv_btn_create(ui_clock);
     lv_obj_set_width(ui_LED_Toggle_Button2, 50);
@@ -239,6 +409,7 @@ void ui_clock_screen_init(void)
 
     lv_obj_add_event_cb(ui_LED_Toggle_Button2, ui_event_LED_Toggle_Button2, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Button8, ui_event_Button8, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_alarmWidget, ui_event_Alarm_Widget, LV_EVENT_ALL, NULL);
 
     // Update to initial values
     ui_update_clock_face();
@@ -247,6 +418,9 @@ void ui_clock_screen_init(void)
 
 void ui_clock_screen_destroy(void)
 {
+    alarmPressActive = false;
+    alarmLongAction = false;
+
     if (ui_clock)
         lv_obj_del(ui_clock);
 
@@ -261,5 +435,9 @@ void ui_clock_screen_destroy(void)
     ui_weather = NULL;
     ui_weatherIcon = NULL;
     ui_weatherTemp = NULL;
+    ui_alarmWidget = NULL;
+    ui_alarmFrame = NULL;
+    ui_alarmLabel = NULL;
+    ui_alarmTitle = NULL;
     ui_Button8 = NULL;
 }

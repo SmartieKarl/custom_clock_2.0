@@ -62,20 +62,33 @@ void my_disp_flush(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *c
 /*Read the touchpad*/
 void my_touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data)
 {
+    constexpr uint32_t RELEASE_DEBOUNCE_MS = 100;
+    static bool touchWasPressed = false;
+    static uint32_t lastTouchMs = 0;
+    static lv_point_t lastTouchPoint = {0, 0};
     uint16_t touchX, touchY;
 
     if (tft.getTouch(&touchX, &touchY))
     {
+        touchWasPressed = true;
+        lastTouchMs = millis();
+        lastTouchPoint.x = touchX;
+        lastTouchPoint.y = (SCREEN_HEIGHT - 1) - touchY;
         data->state = LV_INDEV_STATE_PR;
-
-        /*Set the coordinates*/
-        data->point.x = touchX;
-        data->point.y = (SCREEN_HEIGHT - 1) - touchY;
+        data->point = lastTouchPoint;
+    }
+    else if (touchWasPressed && millis() - lastTouchMs < RELEASE_DEBOUNCE_MS)
+    {
+        data->state = LV_INDEV_STATE_PR;
+        data->point = lastTouchPoint;
     }
     else
     {
+        touchWasPressed = false;
         data->state = LV_INDEV_STATE_REL;
     }
+
+    data->continue_reading = false;
 }
 //========================================
 // End LVGL stuff
@@ -239,19 +252,21 @@ void setup()
     FastLED.show();
 
     // ===== Services Init =====
-    audioControl.begin(0, 3); // Core 0 and highest priority to avoid streaming lag.
+    audioControl.begin(0, 3);         // Core 0 and highest priority to avoid streaming lag.
     digitalWrite(Pins::AMP_SD, HIGH); // Unmute the amplifier
     timekeeper.begin(rtc);
 
     LOG.begin();
     logResetReason();
 
+    rfidControl.begin(rfid);
+
     if (!alarmSystem.begin(rtc))
     {
         printTerminalMessage("Alarm System failed to start.", TFT_RED);
         fail = true;
     }
-    rfidControl.begin(rfid);
+
     brightnessControl.begin();
 
     networkManager.begin();
@@ -262,7 +277,7 @@ void setup()
         fail = true;
     }
     else
-        blynkClient.connectViaTaskRunner();
+        blynkClient.connect();
 
     // Flag handling
     if (fail)
@@ -344,6 +359,8 @@ void setup()
 
 void loop()
 {
+    updateBlynkConnectionState();
+    ui_process_alarm_widget_update();
     lv_timer_handler(); // Let GUI do it's work
 
     commandInterface.handleSerialIn();

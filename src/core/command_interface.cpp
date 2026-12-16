@@ -2,6 +2,7 @@
 
 #include "alarm_system.h"
 #include "audio_control.h"
+#include "blynk_client.h"
 #include "config.h"
 #include "network_manager.h"
 #include "time_sync.h"
@@ -69,6 +70,7 @@ void CommandInterface::processCommandLine(char *line)
 }
 
 // Called when network detects an incoming message from AdafruitIO.
+// Takes line as input, processes it and returns the command output.
 const char *CommandInterface::handleBlynkIn(const char *line)
 {
     if (!line)
@@ -346,7 +348,8 @@ void CommandInterface::cmdAlarm(int argc, char *argv[])
 {
     if (argc < 2)
     {
-        CMD_APPEND("Usage: alarm <set hr min> || <disable>");
+        AlarmTime alarm = alarmSystem.getAlarm();
+        CMD_APPEND("Alarm is %s at %02d:%02d.\nVol: %d\nTrack: %s", alarm.enabled ? "set" : "disabled", alarm.hour, alarm.minute, alarmSystem.getAlarmVolume(), alarmSystem.getAlarmTrackFilePath());
         return;
     }
 
@@ -354,7 +357,7 @@ void CommandInterface::cmdAlarm(int argc, char *argv[])
     {
         if (argc != 4)
         {
-            CMD_APPEND("Usage: alarm set <hr> <min>   (ex: alarm set 21 30)");
+            CMD_APPEND("Usage: alarm set <hr> <min> (ex: alarm set 21 30)");
             return;
         }
 
@@ -388,7 +391,8 @@ void CommandInterface::cmdAlarm(int argc, char *argv[])
     }
     else if (std::strcmp(argv[1], "disable") == 0)
     {
-        alarmSystem.setAlarm(0, 0, false);
+        AlarmTime alarm = alarmSystem.getAlarm();
+        alarmSystem.setAlarm(alarm.hour, alarm.minute, false);
         CMD_APPEND("Alarm disabled");
     }
     else
@@ -402,7 +406,7 @@ void CommandInterface::cmdAlarmVolume(int argc, char *argv[])
 {
     if (argc != 2)
     {
-        CMD_APPEND("Usage: alarmvolume <vol>");
+        CMD_APPEND("Usage: alarmvolume <vol> (currently at %d)", alarmSystem.getAlarmVolume());
         return;
     }
 
@@ -429,7 +433,7 @@ void CommandInterface::cmdAlarmTrack(int argc, char *argv[])
 {
     if (argc != 2)
     {
-        CMD_APPEND("Usage: alarmtrack <filePath>");
+        CMD_APPEND("%s", alarmSystem.getAlarmTrackFilePath());
         return;
     }
 
@@ -521,6 +525,7 @@ void CommandInterface::cmdWiFiSession(int argc, char *argv[])
         if (!networkManager.isWiFiPersistent())
         {
             networkManager.setWiFiPersistent(true);
+            blynkClient.connect();
             CMD_APPEND("Wifi session started.");
         }
         else
