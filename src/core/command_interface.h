@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <stddef.h>
+#include <freertos/semphr.h>
 
 class UI;
 
@@ -11,16 +12,16 @@ class UI;
 class CommandInterface
 {
   public:
+    static constexpr size_t OUTPUT_BUFFER_SIZE = 1024;
+
     CommandInterface();
 
-    // Source control
-    const char *handleBlynkIn(const char *line);
+    bool begin();
+    bool executeCommandLine(const char *line, char *output, size_t outputSize);
     void handleSerialIn();
 
-    // For manual command input
-    void processCommandLine(char *line);
-
   private:
+    void processCommandLine(char *line);
     void dispatchCommand(int argc, char *argv[]);
 
     // ========== COMMAND HANDLERS ==========
@@ -50,7 +51,7 @@ class CommandInterface
   private:
     static constexpr size_t MAX_ARGS = 8;
     static constexpr size_t CMD_IN_SIZE = 128;   // max size of input buffer
-    static constexpr size_t CMD_OUT_SIZE = 1024; // max size of output buffer
+    static constexpr size_t CMD_OUT_SIZE = OUTPUT_BUFFER_SIZE; // max size of output buffer
 
     static constexpr size_t NUM_COMMANDS = 12; // Update when new command is added!
 
@@ -79,6 +80,7 @@ class CommandInterface
 
     // Command output buffer
     char cmdOut_[CMD_OUT_SIZE];
+    SemaphoreHandle_t commandMutex_;
 
     // Small in-memory log buffer for the current build
     char logBuffer_[CMD_OUT_SIZE];

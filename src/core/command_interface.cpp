@@ -23,10 +23,19 @@ CommandInterface commandInterface; // Global shared instance
 
 // Constructor
 CommandInterface::CommandInterface()
-    : logCount_(0)
+    : logCount_(0), commandMutex_(nullptr)
 {
     cmdOut_[0] = '\0';
     logBuffer_[0] = '\0';
+}
+
+bool CommandInterface::begin()
+{
+    if (commandMutex_ != nullptr)
+        return true;
+
+    commandMutex_ = xSemaphoreCreateMutex();
+    return commandMutex_ != nullptr;
 }
 
 // ========== CommandInterface member definitions ==========
@@ -69,22 +78,34 @@ void CommandInterface::processCommandLine(char *line)
     dispatchCommand(argc, argv);
 }
 
-// Called when network detects an incoming message from AdafruitIO.
-// Takes line as input, processes it and returns the command output.
-const char *CommandInterface::handleBlynkIn(const char *line)
+// Runs a command from any input source and copies its response into the caller's buffer.
+bool CommandInterface::executeCommandLine(const char *line, char *output, size_t outputSize)
 {
-    if (!line)
-        return "";
+    if (line == nullptr || output == nullptr || outputSize == 0)
+        return false;
+
+    output[0] = '\0';
+    if (commandMutex_ == nullptr)
+        return false;
+
+    if (xSemaphoreTake(commandMutex_, portMAX_DELAY) != pdTRUE)
+        return false;
+
+    const size_t lineLength = std::strlen(line);
+    if (lineLength >= CMD_IN_SIZE)
+    {
+        std::snprintf(output, outputSize, "Err: command exceeds %u characters.", static_cast<unsigned>(CMD_IN_SIZE - 1));
+        xSemaphoreGive(commandMutex_);
+        return false;
+    }
 
     char buf[CMD_IN_SIZE];
-    std::strncpy(buf, line, sizeof(buf));
-    buf[sizeof(buf) - 1] = '\0';
-
-    if (std::strncmp(buf, "[CLK]:", 6) == 0)
-        return "";
-
+    std::memcpy(buf, line, lineLength + 1);
+    cmdOut_[0] = '\0';
     processCommandLine(buf);
-    return cmdOut_;
+    std::snprintf(output, outputSize, "%s", cmdOut_);
+    xSemaphoreGive(commandMutex_);
+    return true;
 }
 
 // Called every loop. Reads serial command line, converts into char* and passes to processor.
@@ -102,8 +123,11 @@ void CommandInterface::handleSerialIn()
             if (inputPos > 0)
             {
                 inputBuffer[inputPos] = '\0';
-                processCommandLine(inputBuffer);
-                Serial.println(cmdOut_);
+                char output[CMD_OUT_SIZE];
+                if (executeCommandLine(inputBuffer, output, sizeof(output)))
+                    Serial.println(output);
+                else
+                    Serial.println(output[0] ? output : "Err: command processor unavailable.");
                 inputPos = 0;
             }
         }
@@ -386,14 +410,18 @@ void CommandInterface::cmdAlarm(int argc, char *argv[])
             return;
         }
 
-        alarmSystem.setAlarm(static_cast<uint8_t>(hr), static_cast<uint8_t>(min), true);
-        CMD_APPEND("Alarm set to %02d:%02d", static_cast<int>(hr), static_cast<int>(min));
+        if (alarmSystem.setAlarm(static_cast<uint8_t>(hr), static_cast<uint8_t>(min), true))
+            CMD_APPEND("Alarm set to %02d:%02d", static_cast<int>(hr), static_cast<int>(min));
+        else
+            CMD_APPEND("Err: unable to write alarm to RTC.");
     }
     else if (std::strcmp(argv[1], "disable") == 0)
     {
         AlarmTime alarm = alarmSystem.getAlarm();
-        alarmSystem.setAlarm(alarm.hour, alarm.minute, false);
-        CMD_APPEND("Alarm disabled");
+        if (alarmSystem.setAlarm(alarm.hour, alarm.minute, false))
+            CMD_APPEND("Alarm disabled");
+        else
+            CMD_APPEND("Err: unable to disable alarm in RTC.");
     }
     else
     {

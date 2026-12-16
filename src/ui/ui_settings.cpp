@@ -5,6 +5,7 @@
 
 #include "ui.h"
 #include "led_config.h"
+#include "ui_settings_pages.h"
 
 lv_obj_t * ui_settings = NULL;
 lv_obj_t * ui_LED_Color_Wheel = NULL;
@@ -16,6 +17,7 @@ lv_obj_t * ui_Blynk_connect = NULL;
 lv_obj_t * ui_Go_to_time_settings = NULL;
 lv_obj_t * ui_Go_to_alarm_settings = NULL;
 lv_obj_t * ui_Go_to_audio_settings = NULL;
+lv_obj_t * ui_Go_to_led_settings = NULL;
 lv_obj_t * ui_Go_to_network_settings = NULL;
 lv_obj_t * ui_Go_to_files = NULL;
 lv_obj_t * ui_Settings_title = NULL;
@@ -44,7 +46,7 @@ void ui_event_Switch_to_clock(lv_event_t * e)
     lv_event_code_t event_code = lv_event_get_code(e);
 
     if(event_code == LV_EVENT_RELEASED) {
-        _ui_screen_change(&ui_clock, LV_SCR_LOAD_ANIM_OUT_TOP, 500, 0, &ui_clock_screen_init);
+        _ui_screen_change(&ui_clock, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_clock_screen_init);
     }
 }
 
@@ -53,7 +55,7 @@ void ui_event_Go_to_terminal(lv_event_t * e)
     lv_event_code_t event_code = lv_event_get_code(e);
 
     if(event_code == LV_EVENT_RELEASED) {
-        _ui_screen_change(&ui_terminal, LV_SCR_LOAD_ANIM_OVER_BOTTOM, 500, 0, &ui_terminal_screen_init);
+        _ui_screen_change(&ui_terminal, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_terminal_screen_init);
     }
 }
 
@@ -71,7 +73,42 @@ void ui_event_Go_to_time_settings(lv_event_t * e)
     lv_event_code_t event_code = lv_event_get_code(e);
 
     if(event_code == LV_EVENT_RELEASED) {
-        _ui_screen_change(&ui_terminal, LV_SCR_LOAD_ANIM_OVER_BOTTOM, 500, 0, &ui_terminal_screen_init);
+        ui_open_time_settings();
+    }
+}
+
+void ui_event_Go_to_alarm_settings(lv_event_t * e)
+{
+    if(lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_open_alarm_settings();
+    }
+}
+
+void ui_event_Go_to_audio_settings(lv_event_t * e)
+{
+    if(lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_open_audio_settings();
+    }
+}
+
+void ui_event_Go_to_led_settings(lv_event_t * e)
+{
+    if(lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_open_led_settings();
+    }
+}
+
+void ui_event_Go_to_network_settings(lv_event_t * e)
+{
+    if(lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_open_network_settings();
+    }
+}
+
+void ui_event_Go_to_files(lv_event_t * e)
+{
+    if(lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_open_files();
     }
 }
 
@@ -200,6 +237,19 @@ void ui_settings_screen_init(void)
     lv_obj_set_style_bg_opa(ui_Go_to_audio_settings, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_src(ui_Go_to_audio_settings, &ui_img_audio_32_png, LV_PART_MAIN | LV_STATE_DEFAULT);
 
+    ui_Go_to_led_settings = lv_btn_create(ui_settings);
+    lv_obj_set_width(ui_Go_to_led_settings, 50);
+    lv_obj_set_height(ui_Go_to_led_settings, 50);
+    lv_obj_set_x(ui_Go_to_led_settings, -10);
+    lv_obj_set_y(ui_Go_to_led_settings, 130);
+    lv_obj_set_align(ui_Go_to_led_settings, LV_ALIGN_TOP_RIGHT);
+    lv_obj_add_flag(ui_Go_to_led_settings, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    lv_obj_clear_flag(ui_Go_to_led_settings, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_radius(ui_Go_to_led_settings, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(ui_Go_to_led_settings, lv_color_hex(0x333333), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(ui_Go_to_led_settings, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_img_src(ui_Go_to_led_settings, &ui_img_1322430811, LV_PART_MAIN | LV_STATE_DEFAULT);
+
     ui_Go_to_network_settings = lv_btn_create(ui_settings);
     lv_obj_set_width(ui_Go_to_network_settings, 50);
     lv_obj_set_height(ui_Go_to_network_settings, 50);
@@ -241,6 +291,11 @@ void ui_settings_screen_init(void)
     lv_obj_add_event_cb(ui_Go_to_terminal, ui_event_Go_to_terminal, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Blynk_connect, ui_event_Blynk_connect, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Go_to_time_settings, ui_event_Go_to_time_settings, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Go_to_alarm_settings, ui_event_Go_to_alarm_settings, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Go_to_audio_settings, ui_event_Go_to_audio_settings, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Go_to_led_settings, ui_event_Go_to_led_settings, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Go_to_network_settings, ui_event_Go_to_network_settings, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Go_to_files, ui_event_Go_to_files, LV_EVENT_ALL, NULL);
 
 }
 
@@ -259,6 +314,7 @@ void ui_settings_screen_destroy(void)
     ui_Go_to_time_settings = NULL;
     ui_Go_to_alarm_settings = NULL;
     ui_Go_to_audio_settings = NULL;
+    ui_Go_to_led_settings = NULL;
     ui_Go_to_network_settings = NULL;
     ui_Go_to_files = NULL;
     ui_Settings_title = NULL;

@@ -5,6 +5,7 @@
 
 #include "ui.h"
 #include "blynk_client.h"
+#include "command_interface.h"
 #include "led_config.h"
 
 #include <atomic>
@@ -50,7 +51,36 @@ void onWhiteLEDButtonToggle(lv_event_t * e)
 
 void terminalSendCommand(lv_event_t * e)
 {
-	// Your code here
+    (void)e;
+    if (ui_Terminal_text_area == nullptr || ui_Terminal_output_area == nullptr)
+        return;
+
+    const char *command = lv_textarea_get_text(ui_Terminal_text_area);
+    if (command == nullptr || command[0] == '\0')
+        return;
+
+    lv_textarea_add_text(ui_Terminal_output_area, "> ");
+    lv_textarea_add_text(ui_Terminal_output_area, command);
+    lv_textarea_add_text(ui_Terminal_output_area, "\n");
+
+    char response[CommandInterface::OUTPUT_BUFFER_SIZE];
+    if (commandInterface.executeCommandLine(command, response, sizeof(response)))
+    {
+        if (response[0] != '\0')
+        {
+            lv_textarea_add_text(ui_Terminal_output_area, response);
+            lv_textarea_add_text(ui_Terminal_output_area, "\n");
+        }
+    }
+    else
+    {
+        lv_textarea_add_text(
+            ui_Terminal_output_area,
+            response[0] != '\0' ? response : "Err: command processor unavailable.");
+        lv_textarea_add_text(ui_Terminal_output_area, "\n");
+    }
+
+    lv_textarea_set_text(ui_Terminal_text_area, "");
 }
 
 void onLEDColorWheelUpdate(lv_event_t * e)
@@ -81,8 +111,10 @@ void onLEDButtonToggle(lv_event_t * e)
 
 void handleBlynkButtonPressed(lv_event_t * e)
 {
+    (void)e;
     lv_obj_set_style_bg_img_src(ui_Blynk_connect, &ui_img_blynk_50_png, LV_PART_MAIN | LV_STATE_DEFAULT);
-    blynkClient.toggleConnectionViaTaskRunner();
+    if (!blynkClient.toggleConnectionViaTaskRunner())
+        setBlynkConnectionState(false);
 }
 
 void setBlynkConnectionState(bool connected)

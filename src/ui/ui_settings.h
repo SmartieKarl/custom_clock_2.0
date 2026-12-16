@@ -29,6 +29,7 @@ extern void ui_event_Go_to_time_settings(lv_event_t * e);
 extern lv_obj_t * ui_Go_to_time_settings;
 extern lv_obj_t * ui_Go_to_alarm_settings;
 extern lv_obj_t * ui_Go_to_audio_settings;
+extern lv_obj_t * ui_Go_to_led_settings;
 extern lv_obj_t * ui_Go_to_network_settings;
 extern lv_obj_t * ui_Go_to_files;
 extern lv_obj_t * ui_Settings_title;

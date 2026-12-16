@@ -9,12 +9,13 @@ lv_obj_t * ui_terminal = NULL;
 lv_obj_t * ui_Terminal_Keyboard = NULL;
 lv_obj_t * ui_Switch_to_settings = NULL;
 lv_obj_t * ui_Terminal_text_area = NULL;
+lv_obj_t * ui_Terminal_output_area = NULL;
 // event funtions
 void ui_event_Terminal_Keyboard(lv_event_t * e)
 {
     lv_event_code_t event_code = lv_event_get_code(e);
 
-    if(event_code == LV_EVENT_KEY &&  lv_event_get_key(e) == LV_KEY_ENTER) {
+    if(event_code == LV_EVENT_READY) {
         terminalSendCommand(e);
     }
 }
@@ -24,7 +25,7 @@ void ui_event_Switch_to_settings(lv_event_t * e)
     lv_event_code_t event_code = lv_event_get_code(e);
 
     if(event_code == LV_EVENT_RELEASED) {
-        _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_OUT_TOP, 500, 0, &ui_settings_screen_init);
+        _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_settings_screen_init);
     }
 }
 
@@ -53,17 +54,24 @@ void ui_terminal_screen_init(void)
     lv_obj_set_style_bg_opa(ui_Switch_to_settings, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_img_src(ui_Switch_to_settings, &ui_img_exit_32_png, LV_PART_MAIN | LV_STATE_DEFAULT);
 
+    ui_Terminal_output_area = lv_textarea_create(ui_terminal);
+    lv_obj_set_size(ui_Terminal_output_area, 480, 155);
+    lv_obj_align(ui_Terminal_output_area, LV_ALIGN_TOP_MID, 0, 0);
+    lv_textarea_set_placeholder_text(ui_Terminal_output_area, "Clock terminal");
+    lv_obj_clear_flag(ui_Terminal_output_area, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(ui_Terminal_output_area, &lv_font_montserrat_8, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui_Terminal_output_area, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
     ui_Terminal_text_area = lv_textarea_create(ui_terminal);
-    lv_obj_set_width(ui_Terminal_text_area, 480);
-    lv_obj_set_height(ui_Terminal_text_area, 200);
-    lv_obj_set_align(ui_Terminal_text_area, LV_ALIGN_TOP_MID);
-    lv_textarea_set_placeholder_text(ui_Terminal_text_area, "Type 'help' for commands");
-    lv_obj_clear_flag(ui_Terminal_text_area, LV_OBJ_FLAG_CLICKABLE);      /// Flags
+    lv_obj_set_size(ui_Terminal_text_area, 430, 34);
+    lv_obj_align(ui_Terminal_text_area, LV_ALIGN_TOP_RIGHT, 0, 160);
+    lv_textarea_set_one_line(ui_Terminal_text_area, true);
+    lv_textarea_set_placeholder_text(ui_Terminal_text_area, "Enter command");
     lv_obj_set_style_text_font(ui_Terminal_text_area, &lv_font_montserrat_8, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_radius(ui_Terminal_text_area, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_keyboard_set_textarea(ui_Terminal_Keyboard, ui_Terminal_text_area);
-    lv_obj_add_event_cb(ui_Terminal_Keyboard, ui_event_Terminal_Keyboard, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Terminal_text_area, ui_event_Terminal_Keyboard, LV_EVENT_READY, NULL);
     lv_obj_add_event_cb(ui_Switch_to_settings, ui_event_Switch_to_settings, LV_EVENT_ALL, NULL);
 
 }
@@ -77,5 +85,6 @@ void ui_terminal_screen_destroy(void)
     ui_Terminal_Keyboard = NULL;
     ui_Switch_to_settings = NULL;
     ui_Terminal_text_area = NULL;
+    ui_Terminal_output_area = NULL;
 
 }

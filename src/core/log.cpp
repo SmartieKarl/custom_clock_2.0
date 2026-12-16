@@ -9,6 +9,9 @@ Log LOG; // Global shared instance
 
 void Log::begin()
 {
+    if (mutex_ != nullptr)
+        return;
+
     mutex_ = xSemaphoreCreateMutex();
     if (!mutex_)
         Serial.println("Warning: Log mutex initialization failed.");
@@ -37,6 +40,12 @@ void Log::log(const char *fmt, ...)
     else
         snprintf(entry, sizeof(entry), "[--]: %s", msg);
 
+    if (mutex_ == nullptr)
+    {
+        Serial.println(entry);
+        return;
+    }
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
     // Copy into circular buffer
     strncpy(logQueue[head], entry, LOG_ENTRY_SIZE - 1);
@@ -53,6 +62,9 @@ void Log::log(const char *fmt, ...)
 // Pops off the most recent log, writes it to arg out, and returns whether pop was a succes or not.
 bool Log::pop(char *out)
 {
+    if (mutex_ == nullptr)
+        return false;
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
 
     if (count == 0)
@@ -75,6 +87,9 @@ bool Log::pop(char *out)
 // returns whether log is empty or not
 bool Log::empty() const
 {
+    if (mutex_ == nullptr)
+        return true;
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
     bool result = (count == 0);
     xSemaphoreGive(mutex_);
@@ -84,6 +99,9 @@ bool Log::empty() const
 
 int Log::size() const
 {
+    if (mutex_ == nullptr)
+        return 0;
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
     int result = count;
     xSemaphoreGive(mutex_);
@@ -93,6 +111,9 @@ int Log::size() const
 
 void Log::clear()
 {
+    if (mutex_ == nullptr)
+        return;
+
     xSemaphoreTake(mutex_, portMAX_DELAY);
 
     head = 0;

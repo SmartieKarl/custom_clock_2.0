@@ -10,6 +10,7 @@
 #include <Audio.h>
 
 #include <FastLED.h>
+#include <Preferences.h>
 
 #include "alarm_system.h"
 #include "audio_control.h"
@@ -156,6 +157,11 @@ void printTerminalMessage(const char *message, uint16_t color = TFT_WHITE)
     tft.println(message);
 }
 
+void logStartupFailure(const char *details)
+{
+    LOG.log("STARTUP FAILURE: %s", details);
+}
+
 BoardStatus boardStatus;
 /*============================================================
                             SETUP
@@ -164,6 +170,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(100);
+    LOG.begin();
 
     configTzTime(TIME_ZONE, "pool.ntp.org", "time.nist.gov");
 
@@ -196,6 +203,13 @@ void setup()
     tft.setCursor(0, 0);
     printTerminalMessage("- Michael's totally wicked custom clock 2.0 -\n");
 
+    if (!commandInterface.begin())
+    {
+        printTerminalMessage("Command interface failed to start.", TFT_RED);
+        logStartupFailure("Command interface failed to initialize.");
+        fail = true;
+    }
+
     // SPI (FSPI alt bus)
     SPI.begin(Pins::FSPI_SCK, Pins::FSPI_MISO, Pins::FSPI_MOSI, -1);
 
@@ -206,6 +220,7 @@ void setup()
     if (version == 0x00 || version == 0xFF)
     {
         printTerminalMessage("RFID module failed to respond.", TFT_RED);
+        logStartupFailure("RFID reader did not respond (invalid version register).");
         fail = true;
         boardStatus.rfidOK = false;
     }
@@ -214,6 +229,7 @@ void setup()
     if (!SD.begin(Pins::SD_CS, SPI))
     {
         printTerminalMessage("MicroSD Card module failed to respond.", TFT_RED);
+        logStartupFailure("MicroSD card failed to initialize.");
         fail = true;
         boardStatus.sdOK = false;
     }
@@ -222,6 +238,7 @@ void setup()
     if (!Wire.begin(Pins::I2C_SDA, Pins::I2C_SCL))
     {
         printTerminalMessage("I2C failed to initialize.", TFT_RED);
+        logStartupFailure("I2C bus failed to initialize.");
         fail = true;
     }
 
@@ -229,6 +246,7 @@ void setup()
     if (!rtc.begin())
     {
         printTerminalMessage("RTC module failed to respond.", TFT_RED);
+        logStartupFailure("RTC module failed to initialize.");
         fail = true;
         boardStatus.rtcOK = false;
     }
@@ -237,6 +255,7 @@ void setup()
         if (rtc.lostPower())
         {
             printTerminalMessage("RTC module experienced a power loss. Resetting time...", TFT_YELLOW);
+            LOG.log("STARTUP WARNING: RTC reports lost power; clock time was reset and the alarm disabled.");
             rtc.adjust(DateTime(0, 1, 1, 0, 0, 0));
             rtc.setAlarm1(DateTime(0, 0, 0, 0, 0, 0), DS3231_A1_Hour);
             rtc.disableAlarm(1);
@@ -252,11 +271,20 @@ void setup()
     FastLED.show();
 
     // ===== Services Init =====
+    bool timeSyncEnabled = true;
+    bool weatherSyncEnabled = true;
+    Preferences clockPrefs;
+    if (clockPrefs.begin("clockcfg", true))
+    {
+        timeSyncEnabled = clockPrefs.getBool("timeSync", true);
+        weatherSyncEnabled = clockPrefs.getBool("weatherSync", true);
+        clockPrefs.end();
+    }
+
     audioControl.begin(0, 3);         // Core 0 and highest priority to avoid streaming lag.
     digitalWrite(Pins::AMP_SD, HIGH); // Unmute the amplifier
     timekeeper.begin(rtc);
 
-    LOG.begin();
     logResetReason();
 
     rfidControl.begin(rfid);
@@ -264,6 +292,7 @@ void setup()
     if (!alarmSystem.begin(rtc))
     {
         printTerminalMessage("Alarm System failed to start.", TFT_RED);
+        logStartupFailure("Alarm system failed to initialize or register its scheduler callback.");
         fail = true;
     }
 
@@ -274,6 +303,7 @@ void setup()
     if (!blynkClient.begin())
     {
         printTerminalMessage("blynkClient failed to start.", TFT_RED);
+        logStartupFailure("Blynk client task or scheduler callback failed to start.");
         fail = true;
     }
     else
@@ -297,17 +327,30 @@ void setup()
     if (!timeSync.begin(rtc))
     {
         printTerminalMessage("timeSync failed to start.", TFT_RED);
+        logStartupFailure("Time synchronization task failed to start.");
         fail = true;
     }
     else
-        timeSync.syncViaTaskRunner();
+    {
+        scheduler.setTimestamps("timeSync", timeSyncEnabled ? std::initializer_list<int16_t>{0}
+                                                            : std::initializer_list<int16_t>{});
+        if (timeSyncEnabled)
+            timeSync.syncViaTaskRunner();
+    }
     if (!weatherSync.begin())
     {
         printTerminalMessage("weatherSync failed to start.", TFT_RED);
+        logStartupFailure("Weather synchronization task failed to start.");
         fail = true;
     }
     else
-        weatherSync.syncViaTaskRunner();
+    {
+        scheduler.setTimestamps("weatherSync", weatherSyncEnabled
+                                                    ? std::initializer_list<int16_t>{2400, 2415, 2430, 2445}
+                                                    : std::initializer_list<int16_t>{});
+        if (weatherSyncEnabled)
+            weatherSync.syncViaTaskRunner();
+    }
 
     Serial.println("Starting LVGL...");
     // LVGL
@@ -324,6 +367,7 @@ void setup()
     if (buf1 == nullptr || buf2 == nullptr)
     {
         Serial.println("Failed to allocate LVGL draw buffers!");
+        logStartupFailure("LVGL draw-buffer allocation failed; display initialization cannot continue.");
         while (true)
             delay(1);
     }

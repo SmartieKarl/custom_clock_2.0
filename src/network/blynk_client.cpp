@@ -10,11 +10,13 @@
 
 #include <BlynkSimpleEsp32.h>
 #include <FastLED.h>
+#include <cstring>
 
 namespace
 {
 constexpr uint32_t CONNECT_REQUEST = 1u << 0;
 constexpr uint32_t TOGGLE_REQUEST = 1u << 1;
+constexpr uint32_t DISCONNECT_REQUEST = 1u << 2;
 }
 
 BlynkClient blynkClient; // Global shared instance
@@ -22,7 +24,7 @@ BlynkClient blynkClient; // Global shared instance
 extern CRGB leds[NUM_LEDS];
 
 BlynkClient::BlynkClient()
-    : taskHandle_(NULL)
+    : taskHandle_(NULL), startupConnectionAttempted_(false)
 {
 }
 
@@ -60,12 +62,17 @@ bool BlynkClient::connectUtil()
     constexpr int MAX_RETRIES = 5;
     constexpr unsigned long BURST_MS = 20000; // How long the ocnnect session will stay open
 
+    const bool reportStartupFailure =
+        !startupConnectionAttempted_ && networkManager.isWiFiEnabled();
+    startupConnectionAttempted_ = true;
     const bool persistent = networkManager.isWiFiPersistent();
     bool connected = false;
     const int retries = persistent ? 1 : MAX_RETRIES;
 
     for (int i = 0; i < retries && !connected; ++i)
     {
+        if (!networkManager.isWiFiEnabled())
+            break;
         Serial.println("BlynkClient: attempting to connect to WiFi");
         if (networkManager.startWiFiSession())
         {
@@ -81,6 +88,8 @@ bool BlynkClient::connectUtil()
     if (!connected)
     {
         Serial.println("BlynkClient: failed to connect to Blynk cloud.");
+        if (reportStartupFailure)
+            LOG.log("STARTUP FAILURE: Initial Blynk connection failed because Wi-Fi could not be established.");
         setBlynkConnectionState(false);
         return false;
     }
@@ -89,6 +98,8 @@ bool BlynkClient::connectUtil()
 
     if (!Blynk.connected())
     {
+        if (reportStartupFailure)
+            LOG.log("STARTUP FAILURE: Wi-Fi connected, but the initial Blynk cloud connection failed.");
         setBlynkConnectionState(false);
         networkManager.endWiFiSession();
         return false;
@@ -98,10 +109,11 @@ bool BlynkClient::connectUtil()
     while (networkManager.isWiFiPersistent() || millis() - start < BURST_MS)
     {
         Blynk.run();
+        flushLogs_();
 
         uint32_t notification = 0;
         if (xTaskNotifyWait(0, UINT32_MAX, &notification, 0) == pdTRUE &&
-            (notification & TOGGLE_REQUEST) != 0)
+            (notification & (TOGGLE_REQUEST | DISCONNECT_REQUEST)) != 0)
         {
             Blynk.disconnect();
             break;
@@ -130,16 +142,33 @@ void BlynkClient::connect()
         Serial.println("BlynkClient: failed to queue connection request.");
 }
 
-void BlynkClient::toggleConnectionViaTaskRunner()
+bool BlynkClient::toggleConnectionViaTaskRunner()
 {
     if (taskHandle_ == NULL)
     {
         Serial.println("BlynkClient: cannot toggle connection; task is not running.");
-        return;
+        return false;
     }
 
     if (xTaskNotify(taskHandle_, TOGGLE_REQUEST, eSetBits) != pdPASS)
+    {
         Serial.println("BlynkClient: failed to queue connection toggle.");
+        return false;
+    }
+
+    return true;
+}
+
+void BlynkClient::disconnectViaTaskRunner()
+{
+    if (taskHandle_ == NULL)
+    {
+        Serial.println("BlynkClient: cannot disconnect; task is not running.");
+        return;
+    }
+
+    if (xTaskNotify(taskHandle_, DISCONNECT_REQUEST, eSetBits) != pdPASS)
+        Serial.println("BlynkClient: failed to queue disconnect request.");
 }
 
 void BlynkClient::taskRunner_(void *pvParameters)
@@ -165,6 +194,15 @@ void BlynkClient::taskRunner_(void *pvParameters)
                 instance->connectUtil();
             }
         }
+        else if ((notification & DISCONNECT_REQUEST) != 0)
+        {
+            if (Blynk.connected())
+            {
+                Blynk.disconnect();
+                networkManager.endWiFiSession();
+            }
+            setBlynkConnectionState(false);
+        }
         else if ((notification & CONNECT_REQUEST) != 0)
         {
             instance->connectUtil();
@@ -178,13 +216,22 @@ void BlynkClient::taskRunner_(void *pvParameters)
 void BlynkClient::handleVirtualWrite_0_(const char *param)
 {
     Serial.println("BlynkClient: virtual write received");
-    const char *rsp = commandInterface.handleBlynkIn(param);
-    if (rsp[0] != '\0') // Will be '\0' if the read command had the signature clock prefix: [CLK]:
+    if (param == nullptr || std::strncmp(param, "[CLK]:", 6) == 0)
+        return;
+
+    char response[CommandInterface::OUTPUT_BUFFER_SIZE];
+    if (!commandInterface.executeCommandLine(param, response, sizeof(response)))
+    {
+        Serial.println("BlynkClient: command execution failed.");
+        return;
+    }
+
+    if (response[0] != '\0')
     {
         // Write and notify
-        Blynk.virtualWrite(V0, rsp);
-        Blynk.logEvent("clock_reply", rsp);
-        Serial.printf("rsp <%s> written to pin V0.", rsp);
+        Blynk.virtualWrite(V0, response);
+        Blynk.logEvent("clock_reply", response);
+        Serial.printf("rsp <%s> written to pin V0.", response);
     }
 }
 
@@ -196,9 +243,12 @@ void BlynkClient::handleConnected_()
     Blynk.sendCmd(BLYNK_CMD_PING);
     Blynk.syncAll();
 
-    // Log flush
-    char buf[LOG_ENTRY_SIZE];
+    flushLogs_();
+}
 
+void BlynkClient::flushLogs_()
+{
+    char buf[LOG_ENTRY_SIZE];
     String summary;
 
     while (LOG.pop(buf))

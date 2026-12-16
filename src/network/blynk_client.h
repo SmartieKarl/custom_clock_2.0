@@ -13,11 +13,14 @@ class BlynkClient
 
     bool begin();
     void connect();
-    void toggleConnectionViaTaskRunner();
+    bool toggleConnectionViaTaskRunner();
+    void disconnectViaTaskRunner();
 
   private:
     bool connectUtil(); // Use connect to protect against races
+    void flushLogs_();
     TaskHandle_t taskHandle_;
+    bool startupConnectionAttempted_;
 
   public:
     void handleVirtualWrite_0_(const char *param);

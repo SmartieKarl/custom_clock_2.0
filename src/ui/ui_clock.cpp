@@ -41,11 +41,11 @@ void adjustAlarmTime(bool decrement)
     totalMinutes += decrement ? -30 : 30;
     totalMinutes = (totalMinutes + 24 * 60) % (24 * 60);
 
-    alarmSystem.setAlarm(
+    if (alarmSystem.setAlarm(
         static_cast<uint8_t>(totalMinutes / 60),
         static_cast<uint8_t>(totalMinutes % 60),
-        alarm.enabled);
-    ui_update_alarm_widget();
+        alarm.enabled))
+        ui_update_alarm_widget();
 }
 }
 
@@ -181,7 +181,7 @@ void ui_event_Button8(lv_event_t *e)
 
     if (event_code == LV_EVENT_PRESSED)
     {
-        _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_OVER_BOTTOM, 500, 0, &ui_settings_screen_init);
+        _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_settings_screen_init);
     }
 }
 
@@ -216,8 +216,8 @@ void ui_event_Alarm_Widget(lv_event_t *e)
 
         alarmLongAction = true;
         const AlarmTime alarm = alarmSystem.getAlarm();
-        alarmSystem.setAlarm(alarm.hour, alarm.minute, !alarm.enabled);
-        ui_update_alarm_widget();
+        if (alarmSystem.setAlarm(alarm.hour, alarm.minute, !alarm.enabled))
+            ui_update_alarm_widget();
         return;
     }
 
