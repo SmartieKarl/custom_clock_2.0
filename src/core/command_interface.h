@@ -5,6 +5,7 @@
 #include <freertos/semphr.h>
 
 class UI;
+class BrightnessControl;
 
 // command_interface.h
 // Abstraction class between received system commands and logic
@@ -45,15 +46,17 @@ class CommandInterface
     void cmdStop(int argc, char *argv[]);
 
     // Network
+    void cmdWiFi(int argc, char *argv[]);
     void cmdWiFiSession(int argc, char *argv[]);
     void cmdSync(int argc, char *argv[]);
+    void cmdBrightness(int argc, char *argv[]);
 
   private:
     static constexpr size_t MAX_ARGS = 8;
     static constexpr size_t CMD_IN_SIZE = 128;   // max size of input buffer
     static constexpr size_t CMD_OUT_SIZE = OUTPUT_BUFFER_SIZE; // max size of output buffer
 
-    static constexpr size_t NUM_COMMANDS = 12; // Update when new command is added!
+    static constexpr size_t NUM_COMMANDS = 14; // Update when new command is added!
 
     using CommandHandler = void (CommandInterface::*)(int argc, char *argv[]);
     struct Command
@@ -76,7 +79,9 @@ class CommandInterface
         {"play", &CommandInterface::cmdPlay, "play <path>, <vol = DEFAULT>"},
         {"stop", &CommandInterface::cmdStop, "stop"},
         {"sync", &CommandInterface::cmdSync, "sync <time> || <weather>"},
-        {"wifisession", &CommandInterface::cmdWiFiSession, "wifisession <on> || <off>"}};
+        {"wifi", &CommandInterface::cmdWiFi, "wifi get || wifi set \"<ssid>\" \"<password>\""},
+        {"ws", &CommandInterface::cmdWiFiSession, "ws <on> || <off>"},
+        {"brightness", &CommandInterface::cmdBrightness, "brightness (screen level 0-255, photoresistor ADC)"}};
 
     // Command output buffer
     char cmdOut_[CMD_OUT_SIZE];

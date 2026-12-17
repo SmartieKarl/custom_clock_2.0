@@ -69,7 +69,7 @@ void my_touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data)
     static lv_point_t lastTouchPoint = {0, 0};
     uint16_t touchX, touchY;
 
-    if (tft.getTouch(&touchX, &touchY))
+    if (tft.getTouch(&touchX, &touchY, 250))
     {
         touchWasPressed = true;
         lastTouchMs = millis();

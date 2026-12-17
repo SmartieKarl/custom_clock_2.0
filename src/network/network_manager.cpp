@@ -10,7 +10,7 @@ NetworkManager networkManager; // Global shared instance
 
 NetworkManager::NetworkManager()
     : users_(0), persistent_(false), enabled_(true), connecting_(false),
-      ssid_{}, password_{}, mutex_(NULL)
+      scanning_(false), scanRequested_(false), ssid_{}, password_{}, mutex_(NULL)
 {
 }
 
@@ -53,8 +53,18 @@ bool NetworkManager::startWiFiSession()
         xSemaphoreGive(mutex_);
         return false;
     }
+    if (scanRequested_)
+    {
+        xSemaphoreGive(mutex_);
+        return false;
+    }
 
     unsigned long waitStart = millis();
+    if (scanning_)
+    {
+        xSemaphoreGive(mutex_);
+        return false;
+    }
     while (connecting_)
     {
         if (millis() - waitStart > 30000) // Timeout after 30s
@@ -76,6 +86,11 @@ bool NetworkManager::startWiFiSession()
         xSemaphoreGive(mutex_);
         return false;
     }
+    if (scanRequested_)
+    {
+        xSemaphoreGive(mutex_);
+        return false;
+    }
 
     if (users_ == 0 && WiFi.status() != WL_CONNECTED)
     {
@@ -92,6 +107,13 @@ bool NetworkManager::startWiFiSession()
         xSemaphoreGive(mutex_);
         while (WiFi.status() != WL_CONNECTED && (millis() - start < 15000))
         {
+            if (xSemaphoreTake(mutex_, pdMS_TO_TICKS(1000)) == pdTRUE)
+            {
+                const bool cancelAttempt = scanRequested_ || !enabled_;
+                xSemaphoreGive(mutex_);
+                if (cancelAttempt)
+                    break;
+            }
             vTaskDelay(pdMS_TO_TICKS(100));
         }
 
@@ -100,9 +122,9 @@ bool NetworkManager::startWiFiSession()
             return false;
         connecting_ = false;
 
-        if (!enabled_ || WiFi.status() != WL_CONNECTED)
+        if (!enabled_ || scanRequested_ || WiFi.status() != WL_CONNECTED)
         {
-            if (users_ == 0)
+            if (users_ == 0 && !scanRequested_)
             {
                 WiFi.disconnect();
                 WiFi.mode(WIFI_OFF);
@@ -214,6 +236,7 @@ bool NetworkManager::setCredentials(const char *ssid, const char *password)
     xSemaphoreTake(mutex_, pdMS_TO_TICKS(10000));
     std::strncpy(ssid_, ssid, sizeof(ssid_) - 1);
     std::strncpy(password_, password, sizeof(password_) - 1);
+    scanRequested_ = false;
     xSemaphoreGive(mutex_);
     return true;
 }
@@ -227,4 +250,121 @@ void NetworkManager::getCredentials(char *ssid, size_t ssidSize, char *password,
     std::snprintf(ssid, ssidSize, "%s", ssid_);
     std::snprintf(password, passwordSize, "%s", password_);
     xSemaphoreGive(mutex_);
+}
+
+bool NetworkManager::startNetworkScan()
+{
+    if (xSemaphoreTake(mutex_, pdMS_TO_TICKS(10000)) != pdTRUE)
+        return false;
+
+    if (!enabled_ || users_ != 0)
+    {
+        xSemaphoreGive(mutex_);
+        return false;
+    }
+    if (scanning_)
+    {
+        xSemaphoreGive(mutex_);
+        return true;
+    }
+    if (connecting_)
+    {
+        scanRequested_ = true;
+        WiFi.disconnect(false, false);
+        xSemaphoreGive(mutex_);
+        return false;
+    }
+
+    scanning_ = true;
+    WiFi.mode(WIFI_STA);
+    WiFi.scanDelete();
+    // The core's async timeout is 20x max_ms_per_chan; 1000 ms avoids timing
+    // out before a full multi-channel scan has delivered its completion event.
+    const int16_t result = WiFi.scanNetworks(true, true, false, 1000);
+    if (result == WIFI_SCAN_FAILED)
+    {
+        scanning_ = false;
+        scanRequested_ = false;
+        if (!persistent_)
+            WiFi.mode(WIFI_OFF);
+        xSemaphoreGive(mutex_);
+        return false;
+    }
+
+    xSemaphoreGive(mutex_);
+    return true;
+}
+
+int NetworkManager::pollNetworkScan(WiFiNetworkInfo *results, size_t capacity)
+{
+    if (results == nullptr || capacity == 0)
+        return WIFI_SCAN_ERROR;
+    if (xSemaphoreTake(mutex_, pdMS_TO_TICKS(10000)) != pdTRUE)
+        return WIFI_SCAN_IN_PROGRESS;
+
+    if (!scanning_)
+    {
+        xSemaphoreGive(mutex_);
+        return WIFI_SCAN_ERROR;
+    }
+
+    const int16_t scanResult = WiFi.scanComplete();
+    if (scanResult == WIFI_SCAN_RUNNING)
+    {
+        xSemaphoreGive(mutex_);
+        return WIFI_SCAN_IN_PROGRESS;
+    }
+
+    if (scanResult == WIFI_SCAN_FAILED)
+    {
+        scanning_ = false;
+        scanRequested_ = false;
+        WiFi.scanDelete();
+        if (!persistent_)
+            WiFi.mode(WIFI_OFF);
+        xSemaphoreGive(mutex_);
+        return WIFI_SCAN_ERROR;
+    }
+
+    size_t resultCount = 0;
+    for (int16_t i = 0; i < scanResult; ++i)
+    {
+        const String ssid = WiFi.SSID(i);
+        if (ssid.isEmpty())
+            continue;
+
+        const int32_t rssi = WiFi.RSSI(i);
+        const bool open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+        size_t existing = 0;
+        while (existing < resultCount &&
+               std::strcmp(results[existing].ssid, ssid.c_str()) != 0)
+            ++existing;
+
+        if (existing < resultCount)
+        {
+            if (rssi > results[existing].rssi)
+            {
+                results[existing].rssi = rssi;
+                results[existing].open = open;
+            }
+            continue;
+        }
+
+        if (resultCount == capacity)
+            continue;
+
+        std::snprintf(results[resultCount].ssid, sizeof(results[resultCount].ssid),
+                      "%s", ssid.c_str());
+        results[resultCount].rssi = rssi;
+        results[resultCount].open = open;
+        ++resultCount;
+    }
+
+    scanning_ = false;
+    scanRequested_ = false;
+    WiFi.scanDelete();
+    if (!persistent_)
+        WiFi.mode(WIFI_OFF);
+    xSemaphoreGive(mutex_);
+    return static_cast<int>(resultCount);
 }

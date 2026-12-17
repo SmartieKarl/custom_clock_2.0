@@ -17,6 +17,7 @@ lv_obj_t *ui_clockFaceM = NULL;
 lv_obj_t *ui_clockFaceC = NULL;
 lv_obj_t *ui_clockFaceS = NULL;
 lv_obj_t *ui_clockFaceH = NULL;
+lv_obj_t *ui_clockDate = NULL;
 lv_obj_t *ui_weather = NULL;
 lv_obj_t *ui_weatherIcon = NULL;
 lv_obj_t *ui_weatherTemp = NULL;
@@ -33,6 +34,42 @@ std::atomic<bool> alarmWidgetUpdatePending{false};
 bool alarmPressActive = false;
 bool alarmLongAction = false;
 bool alarmPressOnLeft = false;
+bool alarmPressIgnored = false;
+
+void enableEventBubbling(lv_obj_t *parent)
+{
+    uint32_t childIndex = 0;
+    lv_obj_t *child = nullptr;
+    while ((child = lv_obj_get_child(parent, childIndex)) != nullptr)
+    {
+        lv_obj_add_flag(child, LV_OBJ_FLAG_EVENT_BUBBLE);
+        enableEventBubbling(child);
+        ++childIndex;
+    }
+}
+
+void handleClockScreenTouch(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_PRESSED)
+        return;
+
+    lv_indev_t *indev = lv_indev_get_act();
+    if (indev == nullptr)
+        return;
+
+    lv_point_t point;
+    lv_indev_get_point(indev, &point);
+    if (point.x < lv_disp_get_hor_res(lv_disp_get_default()) / 2 ||
+        point.y >= lv_disp_get_ver_res(lv_disp_get_default()) / 2)
+        return;
+
+    const bool enabled = !lv_obj_has_state(ui_LED_Toggle_Button2, LV_STATE_CHECKED);
+    if (enabled)
+        lv_obj_add_state(ui_LED_Toggle_Button2, LV_STATE_CHECKED);
+    else
+        lv_obj_clear_state(ui_LED_Toggle_Button2, LV_STATE_CHECKED);
+    lv_event_send(ui_LED_Toggle_Button2, LV_EVENT_VALUE_CHANGED, nullptr);
+}
 
 void adjustAlarmTime(bool decrement)
 {
@@ -58,11 +95,23 @@ void ui_update_clock_face()
         lv_label_set_text_fmt(ui_clockFaceH, "");
         lv_label_set_text_fmt(ui_clockFaceM, "");
         lv_label_set_text_fmt(ui_clockFaceS, "");
+        lv_label_set_text(ui_clockDate, "");
+        return;
     }
 
     lv_label_set_text_fmt(ui_clockFaceH, "%02d", time.hour());
     lv_label_set_text_fmt(ui_clockFaceM, "%02d", time.minute());
     lv_label_set_text_fmt(ui_clockFaceS, "%02d", time.second());
+    static const char *const weekdays[] = {
+        "SUN", "MON", "TUE", "WED",
+        "THU", "FRI", "SAT"};
+    static const char *const months[] = {
+        "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+        "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    lv_label_set_text_fmt(
+        ui_clockDate, "/ %s, %s %u /",
+        weekdays[time.dayOfTheWeek()], months[time.month() - 1],
+        static_cast<unsigned>(time.day()));
 
     ui_update_alarm_widget();
 }
@@ -191,6 +240,7 @@ void ui_event_Alarm_Widget(lv_event_t *e)
 
     if (eventCode == LV_EVENT_PRESSED)
     {
+        alarmPressIgnored = false;
         alarmPressActive = true;
         alarmLongAction = false;
 
@@ -203,6 +253,14 @@ void ui_event_Alarm_Widget(lv_event_t *e)
 
         lv_point_t point;
         lv_indev_get_point(indev, &point);
+
+        const lv_coord_t screenHeight = lv_disp_get_ver_res(lv_disp_get_default());
+        if (point.x < 80 && point.y >= screenHeight - 80)
+        {
+            alarmPressActive = false;
+            alarmPressIgnored = true;
+            return;
+        }
 
         const int32_t midpoint = lv_disp_get_hor_res(lv_disp_get_default()) / 2;
         alarmPressOnLeft = point.x < midpoint;
@@ -225,6 +283,7 @@ void ui_event_Alarm_Widget(lv_event_t *e)
     {
         alarmPressActive = false;
         alarmLongAction = false;
+        alarmPressIgnored = false;
         return;
     }
 
@@ -236,6 +295,12 @@ void ui_event_Alarm_Widget(lv_event_t *e)
 
     if (eventCode != LV_EVENT_SHORT_CLICKED)
         return;
+
+    if (alarmPressIgnored)
+    {
+        alarmPressIgnored = false;
+        return;
+    }
 
     if (alarmLongAction)
     {
@@ -251,6 +316,7 @@ void ui_event_Alarm_Widget(lv_event_t *e)
 void ui_clock_screen_init(void)
 {
     ui_clock = lv_obj_create(NULL);
+    lv_obj_add_flag(ui_clock, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(ui_clock, LV_OBJ_FLAG_SCROLLABLE); /// Flags
     lv_obj_set_style_bg_color(ui_clock, lv_color_hex(0x15171A), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_clock, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -300,7 +366,7 @@ void ui_clock_screen_init(void)
     lv_obj_set_x(ui_LED_Toggle_Button2, -10);
     lv_obj_set_y(ui_LED_Toggle_Button2, 10);
     lv_obj_set_align(ui_LED_Toggle_Button2, LV_ALIGN_TOP_RIGHT);
-    lv_obj_add_flag(ui_LED_Toggle_Button2, LV_OBJ_FLAG_CHECKABLE | LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
+    lv_obj_add_flag(ui_LED_Toggle_Button2, LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
     lv_obj_clear_flag(ui_LED_Toggle_Button2, LV_OBJ_FLAG_SCROLLABLE);                            /// Flags
     lv_obj_set_style_radius(ui_LED_Toggle_Button2, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_color(ui_LED_Toggle_Button2, lv_color_hex(0x222222), LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -327,6 +393,16 @@ void ui_clock_screen_init(void)
     lv_obj_set_height(ui_clockFace, 120);
     lv_obj_set_align(ui_clockFace, LV_ALIGN_CENTER);
     lv_obj_clear_flag(ui_clockFace, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); /// Flags
+
+    ui_clockDate = lv_label_create(ui_clock);
+    lv_label_set_text(ui_clockDate, "");
+    lv_obj_set_width(ui_clockDate, 260);
+    lv_obj_set_pos(ui_clockDate, 91, 92);
+    lv_obj_set_style_text_align(ui_clockDate, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(ui_clockDate, lv_color_hex(0xAAB2BD), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_clockDate, &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_letter_space(ui_clockDate, 1, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_clear_flag(ui_clockDate, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 
     ui_clockFaceM = lv_label_create(ui_clockFace);
     lv_obj_set_width(ui_clockFaceM, 122);
@@ -397,9 +473,9 @@ void ui_clock_screen_init(void)
     ui_Button8 = lv_btn_create(ui_clock);
     lv_obj_set_width(ui_Button8, 40);
     lv_obj_set_height(ui_Button8, 50);
-    lv_obj_set_x(ui_Button8, -65);
-    lv_obj_set_y(ui_Button8, 10);
-    lv_obj_set_align(ui_Button8, LV_ALIGN_TOP_RIGHT);
+    lv_obj_set_x(ui_Button8, 10);
+    lv_obj_set_y(ui_Button8, -10);
+    lv_obj_set_align(ui_Button8, LV_ALIGN_BOTTOM_LEFT);
     lv_obj_add_flag(ui_Button8, LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
     lv_obj_clear_flag(ui_Button8, LV_OBJ_FLAG_SCROLLABLE);    /// Flags
     lv_obj_set_style_radius(ui_Button8, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -410,6 +486,8 @@ void ui_clock_screen_init(void)
     lv_obj_add_event_cb(ui_LED_Toggle_Button2, ui_event_LED_Toggle_Button2, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Button8, ui_event_Button8, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_alarmWidget, ui_event_Alarm_Widget, LV_EVENT_ALL, NULL);
+    enableEventBubbling(ui_clock);
+    lv_obj_add_event_cb(ui_clock, handleClockScreenTouch, LV_EVENT_PRESSED, nullptr);
 
     // Update to initial values
     ui_update_clock_face();
@@ -420,6 +498,7 @@ void ui_clock_screen_destroy(void)
 {
     alarmPressActive = false;
     alarmLongAction = false;
+    alarmPressIgnored = false;
 
     if (ui_clock)
         lv_obj_del(ui_clock);
@@ -432,6 +511,7 @@ void ui_clock_screen_destroy(void)
     ui_clockFaceC = NULL;
     ui_clockFaceS = NULL;
     ui_clockFaceH = NULL;
+    ui_clockDate = NULL;
     ui_weather = NULL;
     ui_weatherIcon = NULL;
     ui_weatherTemp = NULL;

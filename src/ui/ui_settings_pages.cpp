@@ -24,6 +24,7 @@ lv_obj_t *alarmContent = nullptr;
 lv_obj_t *audioPage = nullptr;
 lv_obj_t *ledPage = nullptr;
 lv_obj_t *networkPage = nullptr;
+lv_obj_t *networkScanPage = nullptr;
 lv_obj_t *filesPage = nullptr;
 
 lv_obj_t *timeFields[5] = {};
@@ -47,11 +48,18 @@ lv_obj_t *networkSsid = nullptr;
 lv_obj_t *networkPassword = nullptr;
 lv_obj_t *networkKeyboard = nullptr;
 lv_obj_t *networkStatusLabel = nullptr;
+lv_obj_t *networkScanStatusLabel = nullptr;
+lv_obj_t *networkScanList = nullptr;
 lv_obj_t *wifiEnabledSwitch = nullptr;
 lv_obj_t *wifiPersistentSwitch = nullptr;
 lv_obj_t *timeSyncSwitch = nullptr;
 lv_obj_t *weatherSyncSwitch = nullptr;
 lv_obj_t *filesList = nullptr;
+lv_timer_t *networkScanTimer = nullptr;
+WiFiNetworkInfo networkScanResults[24] = {};
+size_t networkScanResultCount = 0;
+bool networkScanWaitingForWiFi = false;
+uint8_t networkScanStartAttempts = 0;
 bool filesSelectingAlarmTrack = false;
 bool filesSelectingAlarmSecondTrack = false;
 bool filesAudioOnly = false;
@@ -63,6 +71,10 @@ void initFilesPage();
 void openAlarmTrackPicker(lv_event_t *event);
 void openAlarmSecondTrackPicker(lv_event_t *event);
 void updateAlarmModeButtons();
+void openNetworkScanPage(lv_event_t *event);
+void scanForNetworks(lv_event_t *event);
+void pollNetworkScan(lv_timer_t *timer);
+void selectNetwork(lv_event_t *event);
 
 lv_obj_t *makeLabel(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y)
 {
@@ -85,15 +97,17 @@ lv_obj_t *makeButton(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_
     return button;
 }
 
-lv_obj_t *makePage(const char *title)
+lv_obj_t *makePage(const char *title, lv_event_cb_t backCallback = nullptr)
 {
     lv_obj_t *page = lv_obj_create(nullptr);
     lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(page, lv_color_hex(0x15171A), LV_PART_MAIN);
     makeLabel(page, title, 76, 15);
-    makeButton(page, "<", 10, 10, 52, 42, [](lv_event_t *) {
-        _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_settings_screen_init);
-    });
+    if (backCallback == nullptr)
+        backCallback = [](lv_event_t *) {
+            _ui_screen_change(&ui_settings, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, &ui_settings_screen_init);
+        };
+    makeButton(page, "<", 10, 10, 52, 42, backCallback);
     return page;
 }
 
@@ -528,11 +542,18 @@ void saveNetwork(lv_event_t *)
     const char *password = lv_textarea_get_text(networkPassword);
     if (networkManager.setCredentials(ssid, password))
     {
-        lv_label_set_text(networkStatusLabel, "Saved. New credentials apply next connection.");
+        lv_label_set_text(networkStatusLabel, "Credentials saved.");
         lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
         lv_keyboard_set_textarea(networkKeyboard, nullptr);
-        if (networkManager.isWiFiEnabled() && networkManager.isWiFiPersistent())
+        if (networkManager.isWiFiEnabled())
+        {
+            lv_label_set_text(networkStatusLabel, "Saved. Connecting with these credentials...");
             blynkClient.connect();
+        }
+        else
+        {
+            lv_label_set_text(networkStatusLabel, "Saved. Enable Wi-Fi to connect.");
+        }
         openSettings();
     }
     else
@@ -541,6 +562,130 @@ void saveNetwork(lv_event_t *)
         lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
         lv_keyboard_set_textarea(networkKeyboard, nullptr);
     }
+}
+
+void openNetworkScanPage(lv_event_t *)
+{
+    if (networkScanPage == nullptr)
+    {
+        networkScanPage = makePage("Choose Wi-Fi network", [](lv_event_t *) {
+            _ui_screen_change(&networkPage, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, nullptr);
+        });
+        networkScanList = lv_list_create(networkScanPage);
+        lv_obj_set_size(networkScanList, 440, 220);
+        lv_obj_set_pos(networkScanList, 20, 62);
+        networkScanStatusLabel = makeLabel(networkScanPage, "", 20, 286);
+        makeButton(networkScanPage, "Rescan", 360, 10, 100, 42, scanForNetworks);
+    }
+
+    lv_label_set_text(networkScanStatusLabel, "");
+    lv_obj_clean(networkScanList);
+    _ui_screen_change(&networkScanPage, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, nullptr);
+    scanForNetworks(nullptr);
+}
+
+void scanForNetworks(lv_event_t *)
+{
+    if (networkScanTimer != nullptr)
+    {
+        lv_timer_del(networkScanTimer);
+        networkScanTimer = nullptr;
+    }
+    lv_obj_clean(networkScanList);
+    networkScanResultCount = 0;
+
+    if (!networkManager.isWiFiEnabled())
+    {
+        lv_label_set_text(networkScanStatusLabel, "Enable Wi-Fi before scanning.");
+        return;
+    }
+    if (!networkManager.startNetworkScan())
+    {
+        networkScanWaitingForWiFi = true;
+        networkScanStartAttempts = 0;
+        lv_label_set_text(networkScanStatusLabel,
+                          "Waiting for Wi-Fi connection attempt to stop...");
+        networkScanTimer = lv_timer_create(pollNetworkScan, 250, nullptr);
+        return;
+    }
+
+    networkScanWaitingForWiFi = false;
+    lv_label_set_text(networkScanStatusLabel, "Scanning for networks...");
+    networkScanTimer = lv_timer_create(pollNetworkScan, 250, nullptr);
+}
+
+void pollNetworkScan(lv_timer_t *timer)
+{
+    (void)timer;
+    if (networkScanWaitingForWiFi)
+    {
+        if (networkManager.startNetworkScan())
+        {
+            networkScanWaitingForWiFi = false;
+            lv_label_set_text(networkScanStatusLabel, "Scanning for networks...");
+            return;
+        }
+
+        if (++networkScanStartAttempts < 60)
+            return;
+
+        networkScanWaitingForWiFi = false;
+        lv_timer_del(networkScanTimer);
+        networkScanTimer = nullptr;
+        lv_label_set_text(networkScanStatusLabel,
+                          "Wi-Fi is still in use. Disconnect the active session and retry.");
+        return;
+    }
+
+    const int count = networkManager.pollNetworkScan(
+        networkScanResults, sizeof(networkScanResults) / sizeof(networkScanResults[0]));
+    if (count == WIFI_SCAN_IN_PROGRESS)
+        return;
+
+    lv_timer_del(networkScanTimer);
+    networkScanTimer = nullptr;
+    if (count == WIFI_SCAN_ERROR)
+    {
+        lv_label_set_text(networkScanStatusLabel, "Network scan failed. Tap Rescan to try again.");
+        return;
+    }
+    if (count == 0)
+    {
+        lv_label_set_text(networkScanStatusLabel,
+                          "No visible networks found. Hidden networks can be entered manually.");
+        return;
+    }
+
+    networkScanResultCount = static_cast<size_t>(count);
+    for (size_t i = 0; i < networkScanResultCount; ++i)
+    {
+        char row[80];
+        std::snprintf(row, sizeof(row), "%s  %ld dBm%s",
+                      networkScanResults[i].ssid,
+                      static_cast<long>(networkScanResults[i].rssi),
+                      networkScanResults[i].open ? "  (open)" : "");
+        lv_obj_t *button = lv_list_add_btn(networkScanList, nullptr, row);
+        lv_obj_add_event_cb(button, selectNetwork, LV_EVENT_CLICKED,
+                            reinterpret_cast<void *>(static_cast<uintptr_t>(i)));
+    }
+    lv_label_set_text(networkScanStatusLabel, "Select a network; hidden networks can be entered manually.");
+}
+
+void selectNetwork(lv_event_t *event)
+{
+    const size_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(event));
+    if (index >= networkScanResultCount)
+        return;
+
+    lv_textarea_set_text(networkSsid, networkScanResults[index].ssid);
+    lv_textarea_set_text(networkPassword, "");
+    lv_label_set_text(networkStatusLabel,
+                      networkScanResults[index].open
+                          ? "Open network selected. Save credentials to connect."
+                          : "Network selected. Enter its password, then save.");
+    lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_keyboard_set_textarea(networkKeyboard, nullptr);
+    _ui_screen_change(&networkPage, LV_SCR_LOAD_ANIM_FADE_ON, 150, 0, nullptr);
 }
 
 void focusNetworkInput(lv_event_t *event)
@@ -640,18 +785,19 @@ void initNetworkPage()
 {
     networkPage = makePage("Network settings");
     networkSsid = lv_textarea_create(networkPage);
-    lv_obj_set_size(networkSsid, 215, 34);
+    lv_obj_set_size(networkSsid, 145, 34);
     lv_obj_set_pos(networkSsid, 18, 58);
     lv_textarea_set_one_line(networkSsid, true);
     lv_textarea_set_max_length(networkSsid, 32);
     lv_textarea_set_placeholder_text(networkSsid, "Wi-Fi SSID");
     lv_obj_add_event_cb(networkSsid, focusNetworkInput, LV_EVENT_FOCUSED, nullptr);
+    makeButton(networkPage, "Scan", 169, 58, 68, 34, openNetworkScanPage);
 
     networkPassword = lv_textarea_create(networkPage);
-    lv_obj_set_size(networkPassword, 215, 34);
+    lv_obj_set_size(networkPassword, 221, 34);
     lv_obj_set_pos(networkPassword, 247, 58);
     lv_textarea_set_one_line(networkPassword, true);
-    lv_textarea_set_password_mode(networkPassword, true);
+    lv_textarea_set_password_mode(networkPassword, false);
     lv_textarea_set_max_length(networkPassword, 64);
     lv_textarea_set_placeholder_text(networkPassword, "Wi-Fi password");
     lv_obj_add_event_cb(networkPassword, focusNetworkInput, LV_EVENT_FOCUSED, nullptr);

@@ -2,6 +2,7 @@
 
 #include "alarm_system.h"
 #include "audio_control.h"
+#include "brightness_control.h"
 #include "blynk_client.h"
 #include "config.h"
 #include "network_manager.h"
@@ -59,21 +60,52 @@ void CommandInterface::dispatchCommand(int argc, char *argv[])
 // Processes input line and tokenizes it for the dispatcher.
 void CommandInterface::processCommandLine(char *line)
 {
-    for (char *p = line; *p; ++p)
-        *p = std::tolower(static_cast<unsigned char>(*p));
-
     char *argv[MAX_ARGS];
     int argc = 0;
+    char *read = line;
+    char *write = line;
 
-    char *token = std::strtok(line, " \t\r\n");
-    while (token && argc < MAX_ARGS)
+    while (*read && argc < MAX_ARGS)
     {
-        argv[argc++] = token;
-        token = std::strtok(nullptr, " \t\r\n");
+        while (*read == ' ' || *read == '\t' || *read == '\r' || *read == '\n')
+            ++read;
+        if (!*read)
+            break;
+
+        const char quote = (*read == '"' || *read == '\'') ? *read++ : '\0';
+        argv[argc++] = write;
+        while (*read && (quote ? *read != quote
+                               : *read != ' ' && *read != '\t' &&
+                                     *read != '\r' && *read != '\n'))
+        {
+            if (quote && *read == '\\' && read[1] == quote)
+                ++read;
+            *write++ = *read++;
+        }
+        if (quote && *read == quote)
+            ++read;
+        while (*read == ' ' || *read == '\t' || *read == '\r' || *read == '\n')
+            ++read;
+        *write++ = '\0';
     }
 
     if (argc == 0)
         return;
+
+    for (char *p = argv[0]; *p; ++p)
+        *p = std::tolower(static_cast<unsigned char>(*p));
+
+    if (argc > 1 &&
+        (std::strcmp(argv[0], "time") == 0 ||
+         std::strcmp(argv[0], "log") == 0 ||
+         std::strcmp(argv[0], "alarm") == 0 ||
+         std::strcmp(argv[0], "wifi") == 0 ||
+         std::strcmp(argv[0], "ws") == 0 ||
+         std::strcmp(argv[0], "sync") == 0))
+    {
+        for (char *p = argv[1]; *p; ++p)
+            *p = std::tolower(static_cast<unsigned char>(*p));
+    }
 
     dispatchCommand(argc, argv);
 }
@@ -540,11 +572,34 @@ void CommandInterface::cmdStop(int argc, char *argv[])
 }
 
 // Starts/stops persistent wifi session.
+void CommandInterface::cmdWiFi(int argc, char *argv[])
+{
+    if (argc == 2 && std::strcmp(argv[1], "get") == 0)
+    {
+        char ssid[33];
+        char password[65];
+        networkManager.getCredentials(ssid, sizeof(ssid), password, sizeof(password));
+        CMD_APPEND("SSID: %s\nPassword: %s", ssid, password);
+        return;
+    }
+
+    if (argc == 4 && std::strcmp(argv[1], "set") == 0)
+    {
+        if (networkManager.setCredentials(argv[2], argv[3]))
+            CMD_APPEND("Ok: Wi-Fi credentials saved.");
+        else
+            CMD_APPEND("Err: SSID must be 1-32 characters and password must be 0-64 characters.");
+        return;
+    }
+
+    CMD_APPEND("Usage: wifi get || wifi set \"<ssid>\" \"<password>\"");
+}
+
 void CommandInterface::cmdWiFiSession(int argc, char *argv[])
 {
     if (argc != 2)
     {
-        CMD_APPEND("Usage: wifisession <on> || <off>");
+        CMD_APPEND("Usage: ws <on> || <off>");
         return;
     }
 
@@ -571,6 +626,19 @@ void CommandInterface::cmdWiFiSession(int argc, char *argv[])
     }
     else
         CMD_APPEND("Err: arg was invalid (on || off)");
+}
+
+void CommandInterface::cmdBrightness(int argc, char *argv[])
+{
+    if (argc != 1)
+    {
+        CMD_APPEND("Usage: brightness");
+        return;
+    }
+
+    CMD_APPEND("Screen brightness: %u/255\nPhotoresistor ADC: %u",
+               static_cast<unsigned>(brightnessControl.getBrightness()),
+               static_cast<unsigned>(brightnessControl.getAmbientLight()));
 }
 
 // Syncs time or weather data.

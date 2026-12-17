@@ -10,8 +10,8 @@ namespace BrightnessConfig
 constexpr uint8_t BRIGHTNESS_MIN = 1;   // Minimum backlight brightness
 constexpr uint8_t BRIGHTNESS_MAX = 255; // Maximum backlight brightness
 
-constexpr uint16_t LIGHT_SENSOR_MIN = 2500;       // ADC reading for darkest environment (set to just below dark room lighting reading)
-constexpr uint16_t LIGHT_SENSOR_MAX = 850;          // ADC reading for brightest environment (Set to just above daytime room lighting reading)
+constexpr uint16_t LIGHT_SENSOR_MIN = 1100; // Brighter than this maps to max brightness
+constexpr uint16_t LIGHT_SENSOR_MAX = 3800; // Darker than this maps to min brightness
 constexpr uint32_t LIGHT_UPDATE_INTERVAL = 5000; // How often to re-check ambient light (ms)
 
 constexpr uint8_t FADE_STEP_SIZE = 2;   // Brightness change per fade step
